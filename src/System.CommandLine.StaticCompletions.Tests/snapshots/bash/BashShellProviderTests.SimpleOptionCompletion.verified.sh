@@ -3,9 +3,9 @@
 _mycommand() {
 
     COMPREPLY=()
-    local line quote='' word='' prefix='' open='' char index value_index word_present=false
+    local line quote='' word='' prefix='' open='' char index label_index word_present=false
     local prev=''
-    local -a completion_values=()
+    local -a completion_labels=() completion_values=()
     line=${COMP_LINE:0:COMP_POINT}
     for ((index = 0; index < ${#line}; index++)); do
         char=${line:index:1}
@@ -39,10 +39,11 @@ _mycommand() {
     done
     [[ -n $quote ]] && prefix=$open
     
+    completion_labels=('--name')
     completion_values=('--name')
     
     if [[ $COMP_CWORD == "1" ]]; then
-        for value_index in "${!completion_values[@]}"; do completion=${completion_values[value_index]}; [[ $completion == "$word"* && $completion == "$prefix"?* ]] || continue; completion=${completion#"$prefix"}; if [[ $quote == "'" ]]; then completion=${completion//\'/"'\\''"}; elif [[ $quote == '"' ]]; then local escaped='' character bang; printf -v bang '%b' '\042\047!\047\042'; for ((index = 0; index < ${#completion}; index++)); do character=${completion:index:1}; case $character in '\'|'"'|'$'|'`') escaped+="\\$character";; '!' ) escaped+=$bang;; *) escaped+=$character;; esac; done; completion=$escaped; elif [[ ! $completion =~ ^[[:alnum:]_./,:@%+=-]+$ ]]; then completion=${completion//\'/"'\\''"}; completion="'$completion'"; fi; if [[ -n $quote && $completion == "$quote"* ]]; then completion=$quote$completion; fi; if [[ -n $quote && $completion == *"$quote" ]]; then completion+=$quote; fi; COMPREPLY+=("$completion"); done
+        for label_index in "${!completion_labels[@]}"; do completion=${completion_labels[label_index]}; [[ $completion == "$word"* ]] || continue; completion=${completion_values[label_index]}; [[ $completion == "$prefix"?* ]] || continue; completion=${completion#"$prefix"}; if [[ $quote == "'" ]]; then completion=${completion//\'/"'\\''"}; elif [[ $quote == '"' ]]; then local escaped='' character bang; printf -v bang '%b' '\042\047!\047\042'; for ((index = 0; index < ${#completion}; index++)); do character=${completion:index:1}; case $character in '\'|'"'|'$'|'`') escaped+="\\$character";; '!' ) escaped+=$bang;; *) escaped+=$character;; esac; done; completion=$escaped; elif [[ ! $completion =~ ^[[:alnum:]_./,:@%+=-]+$ ]]; then completion=${completion//\'/"'\\''"}; completion="'$completion'"; fi; if [[ -n $quote && $completion == "$quote"* ]]; then completion=$quote$completion; fi; if [[ -n $quote && $completion == *"$quote" ]]; then completion+=$quote; fi; COMPREPLY+=("$completion"); done
         local -a unique_completions=()
 for completion in "${COMPREPLY[@]}"; do
     local duplicate=false
@@ -60,7 +61,7 @@ COMPREPLY=("${unique_completions[@]}")
         return
     fi
     
-    for value_index in "${!completion_values[@]}"; do completion=${completion_values[value_index]}; [[ $completion == "$word"* && $completion == "$prefix"?* ]] || continue; completion=${completion#"$prefix"}; if [[ $quote == "'" ]]; then completion=${completion//\'/"'\\''"}; elif [[ $quote == '"' ]]; then local escaped='' character bang; printf -v bang '%b' '\042\047!\047\042'; for ((index = 0; index < ${#completion}; index++)); do character=${completion:index:1}; case $character in '\'|'"'|'$'|'`') escaped+="\\$character";; '!' ) escaped+=$bang;; *) escaped+=$character;; esac; done; completion=$escaped; elif [[ ! $completion =~ ^[[:alnum:]_./,:@%+=-]+$ ]]; then completion=${completion//\'/"'\\''"}; completion="'$completion'"; fi; if [[ -n $quote && $completion == "$quote"* ]]; then completion=$quote$completion; fi; if [[ -n $quote && $completion == *"$quote" ]]; then completion+=$quote; fi; COMPREPLY+=("$completion"); done
+    for label_index in "${!completion_labels[@]}"; do completion=${completion_labels[label_index]}; [[ $completion == "$word"* ]] || continue; completion=${completion_values[label_index]}; [[ $completion == "$prefix"?* ]] || continue; completion=${completion#"$prefix"}; if [[ $quote == "'" ]]; then completion=${completion//\'/"'\\''"}; elif [[ $quote == '"' ]]; then local escaped='' character bang; printf -v bang '%b' '\042\047!\047\042'; for ((index = 0; index < ${#completion}; index++)); do character=${completion:index:1}; case $character in '\'|'"'|'$'|'`') escaped+="\\$character";; '!' ) escaped+=$bang;; *) escaped+=$character;; esac; done; completion=$escaped; elif [[ ! $completion =~ ^[[:alnum:]_./,:@%+=-]+$ ]]; then completion=${completion//\'/"'\\''"}; completion="'$completion'"; fi; if [[ -n $quote && $completion == "$quote"* ]]; then completion=$quote$completion; fi; if [[ -n $quote && $completion == *"$quote" ]]; then completion+=$quote; fi; COMPREPLY+=("$completion"); done
     local -a unique_completions=()
 for completion in "${COMPREPLY[@]}"; do
     local duplicate=false

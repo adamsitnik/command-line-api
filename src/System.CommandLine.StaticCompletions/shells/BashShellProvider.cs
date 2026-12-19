@@ -50,15 +50,15 @@ public class BashShellProvider : IShellProvider
 
         // generate the words for options and subcommands
         var visibleSubcommands = command.Subcommands.Where(c => !c.Hidden).ToArray();
-        var completionWords = new List<string>();
+        var completionWords = new List<CompletionItem>();
         foreach (var subcommand in visibleSubcommands)
         {
-            completionWords.Add(subcommand.Name);
+            completionWords.Add(new(subcommand.Name));
         }
         // notably, do not generate completions for all option aliases - since a user is tab-completing we can use the longest forms
         foreach (var option in command.HierarchicalOptions())
         {
-            completionWords.Add(option.Name);
+            completionWords.Add(new(option.Name));
         }
         var hasDynamicArguments = false;
         foreach (var argument in command.Arguments)
@@ -76,7 +76,7 @@ public class BashShellProvider : IShellProvider
 
             foreach (var completion in argument.GetCompletions(CompletionContext.Empty))
             {
-                completionWords.Add(completion.InsertText ?? completion.Label);
+                completionWords.Add(completion);
             }
         }
 
@@ -164,9 +164,9 @@ public class BashShellProvider : IShellProvider
     {
         // each line is written separately so that IndentedTextWriter indents every line
         writer.WriteLine("COMPREPLY=()");
-        writer.WriteLine("local line quote='' word='' prefix='' open='' char index value_index word_present=false");
+        writer.WriteLine("local line quote='' word='' prefix='' open='' char index label_index word_present=false");
         writer.WriteLine("local prev=''");
-        writer.WriteLine("local -a completion_values=()");
+        writer.WriteLine("local -a completion_labels=() completion_values=()");
         writer.WriteLine("line=${COMP_LINE:0:COMP_POINT}");
         writer.WriteLine("for ((index = 0; index < ${#line}; index++)); do");
         writer.Indent++;
@@ -260,18 +260,23 @@ public class BashShellProvider : IShellProvider
         $$"""while IFS= read -r completion; do [[ $completion == "$prefix"?* ]] && { completion=${completion#"$prefix"}; {{QuoteCompletionPrompt}}; COMPREPLY+=("$completion"); }; done < <(DOTNET_SUGGEST_SHELL=bash "${COMP_WORDS[0]}" "[suggest:${COMP_POINT}]" "${COMP_LINE}" 2>/dev/null)""";
 
     /// <summary>
-    /// Adds static completions that start with the decoded <c>word</c>, inserting only the text after
+    /// Adds static completions whose labels start with the decoded <c>word</c>, inserting only the text after
     /// <c>prefix</c> (see <see cref="WriteState"/>).
     /// </summary>
     /// <remarks>
-    /// The values are stored in a Bash array and iterated directly. Passing the decoded <c>word</c> to
-    /// <c>compgen -W</c> would dequote it a second time.
+    /// Labels and insertion values are stored in parallel Bash arrays. Iterating the labels directly avoids
+    /// reparsing decoded shell text and keeps matching independent from any transformed insertion value.
     /// </remarks>
     private const string CompletionValuesPrompt =
-        $$"""for value_index in "${!completion_values[@]}"; do completion=${completion_values[value_index]}; [[ $completion == "$word"* && $completion == "$prefix"?* ]] || continue; completion=${completion#"$prefix"}; {{QuoteCompletionPrompt}}; COMPREPLY+=("$completion"); done""";
+        $$"""for label_index in "${!completion_labels[@]}"; do completion=${completion_labels[label_index]}; [[ $completion == "$word"* ]] || continue; completion=${completion_values[label_index]}; [[ $completion == "$prefix"?* ]] || continue; completion=${completion#"$prefix"}; {{QuoteCompletionPrompt}}; COMPREPLY+=("$completion"); done""";
 
-    private static void WriteCompletionValues(IReadOnlyList<string> values, IndentedTextWriter writer) =>
+    private static void WriteCompletionValues(IReadOnlyList<CompletionItem> completions, IndentedTextWriter writer)
+    {
+        var labels = completions.Select(completion => completion.Label).ToArray();
+        var values = completions.Select(completion => completion.InsertText ?? completion.Label).ToArray();
+        writer.WriteTemplateLine<BashSingleQuotedEscaper>($"completion_labels=({Separated(labels, Trusted(" "))})");
         writer.WriteTemplateLine<BashSingleQuotedEscaper>($"completion_values=({Separated(values, Trusted(" "))})");
+    }
 
     private readonly struct BashSingleQuotedEscaper : IShellEscaper
     {
@@ -311,7 +316,7 @@ public class BashShellProvider : IShellProvider
     private static void WriteOptionHandlers(Command command, IndentedTextWriter writer)
     {
         var wroteHeader = false;
-        List<string>? staticCompletions = null;
+        List<CompletionItem>? staticCompletions = null;
 
         foreach (var option in command.Options)
         {
@@ -332,7 +337,7 @@ public class BashShellProvider : IShellProvider
                 (staticCompletions ??= new()).Clear();
                 foreach (var completion in option.GetCompletions(CompletionContext.Empty))
                 {
-                    staticCompletions.Add(completion.InsertText ?? completion.Label);
+                    staticCompletions.Add(completion);
                 }
 
                 // if no static completions are available, then don't emit anything

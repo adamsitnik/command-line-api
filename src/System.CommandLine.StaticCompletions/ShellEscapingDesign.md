@@ -116,7 +116,7 @@ Unchanged members are omitted, and unchanged containing types are shown as conte
 +        private const string QuoteCompletionPrompt = ...;
 +        private const string DynamicChoicesPrompt = ...;
 +        private const string CompletionValuesPrompt = ...;
-+        private static void WriteCompletionValues(IReadOnlyList<string> values, IndentedTextWriter writer);
++        private static void WriteCompletionValues(IReadOnlyList<CompletionItem> completions, IndentedTextWriter writer);
 +        private const string DeduplicatePrompt = ...;
 +
 +        private readonly struct BashSingleQuotedEscaper : IShellEscaper
@@ -323,21 +323,21 @@ The handler cannot stop a provider from writing data with `TextWriter.Write` dir
 
 ### Bash
 
-The generated script stores static completion values in a Bash array.
+The generated script stores static completion labels and insertion texts in two parallel Bash arrays.
 The Bash provider encodes each array element as one Bash single-quoted word:
 
 ```csharp
-writer.WriteTemplateLine<BashSingleQuotedEscaper>($"completion_values=({Separated(values, Trusted(" "))})");
+writer.WriteTemplateLine<BashSingleQuotedEscaper>($"completion_labels=({Separated(labels, Trusted(" "))})");
 ```
 
 The Bash provider must:
 
 1. Normalize each candidate.
-2. Quote each candidate as one Bash single-quoted word.
+2. Quote each label and insertion text as one Bash single-quoted word.
 3. Encode an apostrophe as `'\''`.
-4. Iterate the array directly. Passing the decoded word being completed to `compgen -W` would dequote it again.
-5. Keep candidates that start with the decoded word being completed, and insert only the text after the kept prefix,
-   as described below for dynamic completions.
+4. Iterate the arrays directly. Passing the decoded word being completed to `compgen -W` would dequote it again.
+5. Keep candidates whose label starts with the decoded word being completed, and insert only the corresponding
+   insertion text after the kept prefix, as described below for dynamic completions.
 6. Leave safe bare words unchanged for the next `[suggest]` request. Quote other `COMPREPLY` entries with
    single quotes, because Bash inserts the entry as typed text.
    After an open single quote, write each single quote as `'\''` instead.

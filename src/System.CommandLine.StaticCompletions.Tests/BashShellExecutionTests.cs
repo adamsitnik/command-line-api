@@ -158,6 +158,95 @@ public class BashShellExecutionTests(BashTool bash) : ShellExecutionTestBase, IC
     }
 
     [BashFact]
+    public async Task Matches_static_labels_and_inserts_completion_text()
+    {
+        using var fixture = new CompletionExecutable();
+        var argument = new Argument<string>("value");
+        argument.CompletionSources.Add(_ =>
+        [
+            new CompletionItem(label: "blue", insertText: "azure"),
+            new CompletionItem(label: "a", insertText: "b"),
+            new CompletionItem(label: "b", insertText: "WRONG"),
+            new CompletionItem(label: "same", insertText: "first"),
+            new CompletionItem(label: "same", insertText: "second"),
+            new CompletionItem(label: "back\\slash"),
+            new CompletionItem(label: "single'quote")
+        ]);
+        var option = new Option<string>("--color");
+        option.CompletionSources.Add(_ =>
+        [
+            new CompletionItem(label: "red", insertText: "crimson"),
+            new CompletionItem(label: "a", insertText: "b"),
+            new CompletionItem(label: "b", insertText: "WRONG"),
+            new CompletionItem(label: "same", insertText: "first"),
+            new CompletionItem(label: "same", insertText: "second")
+        ]);
+        var generatedScript = new BashShellProvider().GenerateCompletions(
+            new Command("completion-test-command") { argument, option });
+        var script = $$"""
+            {{generatedScript}}
+            COMP_WORDS=(completion-test-command bl)
+            COMP_CWORD=1
+            COMP_LINE='completion-test-command bl'
+            COMP_POINT=${#COMP_LINE}
+            _completion_test_command
+            printf '%s\x1e' "${COMPREPLY[@]}"
+            COMP_WORDS=(completion-test-command a)
+            COMP_LINE='completion-test-command a'
+            COMP_POINT=${#COMP_LINE}
+            _completion_test_command
+            printf '%s\x1e' "${COMPREPLY[@]}"
+            COMP_WORDS=(completion-test-command sa)
+            COMP_LINE='completion-test-command sa'
+            COMP_POINT=${#COMP_LINE}
+            _completion_test_command
+            printf '%s\x1e' "${COMPREPLY[@]}"
+            COMP_WORDS=(completion-test-command "'back\\s")
+            COMP_LINE="completion-test-command 'back\\s"
+            COMP_POINT=${#COMP_LINE}
+            _completion_test_command
+            printf '%s\x1e' "${COMPREPLY[@]}"
+            COMP_WORDS=(completion-test-command "'single")
+            COMP_LINE="completion-test-command 'single"
+            COMP_POINT=${#COMP_LINE}
+            _completion_test_command
+            printf '%s\x1e' "${COMPREPLY[@]}"
+            COMP_WORDS=(completion-test-command --color re)
+            COMP_CWORD=2
+            COMP_LINE='completion-test-command --color re'
+            COMP_POINT=${#COMP_LINE}
+            _completion_test_command
+            printf '%s\x1e' "${COMPREPLY[@]}"
+            COMP_WORDS=(completion-test-command --color a)
+            COMP_LINE='completion-test-command --color a'
+            COMP_POINT=${#COMP_LINE}
+            _completion_test_command
+            printf '%s\x1e' "${COMPREPLY[@]}"
+            COMP_WORDS=(completion-test-command --color sa)
+            COMP_LINE='completion-test-command --color sa'
+            COMP_POINT=${#COMP_LINE}
+            _completion_test_command
+            printf '%s\x1e' "${COMPREPLY[@]}"
+            """.Replace("\r\n", "\n");
+
+        var result = await RunShell(bash.Path, ["--noprofile", "--norc", "-c", script], fixture.DirectoryPath);
+
+        result.ExitCode.Should().Be(0, result.StandardError);
+        result.StandardError.Should().BeEmpty();
+        ParseRecords(result.StandardOutput).Should().Equal(
+            "azure",
+            "b",
+            "first",
+            "second",
+            "back\\slash",
+            "single'\\''quote",
+            "crimson",
+            "b",
+            "first",
+            "second");
+    }
+
+    [BashFact]
     public async Task Preserves_static_option_candidates_without_evaluation()
     {
         using var fixture = new CompletionExecutable();
