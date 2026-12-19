@@ -1,7 +1,7 @@
 _dotnet_bash_complete()
 {
     local fullpath=$(type -p "${COMP_WORDS[0]}")
-    local completions=$(dotnet-suggest get --executable "${fullpath}" --position "${COMP_POINT}" -- "${COMP_LINE}")
+    local completions=$(DOTNET_SUGGEST_SHELL=bash dotnet-suggest get --executable "${fullpath}" --position "${COMP_POINT}" -- "${COMP_LINE}")
 
     local word="${COMP_WORDS[COMP_CWORD]}"
     local completion quote='' escaped=false completion_prefix='' char next index

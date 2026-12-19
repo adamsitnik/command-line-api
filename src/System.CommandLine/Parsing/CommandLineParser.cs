@@ -3,6 +3,7 @@
 
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 
 namespace System.CommandLine.Parsing
 {
@@ -37,7 +38,10 @@ namespace System.CommandLine.Parsing
         /// </summary>
         /// <param name="commandLine">A command line input string.</param>
         /// <returns>A sequence of strings.</returns>
-        public static IEnumerable<string> SplitCommandLine(string commandLine)
+        public static IEnumerable<string> SplitCommandLine(string commandLine) =>
+            SplitCommandLineWithSpans(commandLine).Select(word => word.Value);
+
+        internal static IEnumerable<CommandLineWord> SplitCommandLineWithSpans(string commandLine)
         {
             var memory = commandLine.AsMemory();
 
@@ -59,7 +63,7 @@ namespace System.CommandLine.Parsing
                         switch (seeking)
                         {
                             case Boundary.WordEnd:
-                                yield return CurrentToken();
+                                yield return CurrentWord();
                                 startTokenIndex = pos;
                                 seeking = Boundary.TokenStart;
                                 break;
@@ -77,7 +81,7 @@ namespace System.CommandLine.Parsing
                         switch (seekingQuote)
                         {
                             case Boundary.QuoteEnd:
-                                yield return CurrentToken();
+                                yield return CurrentWord(startTokenIndex - 1, pos + 1);
                                 startTokenIndex = pos;
                                 seekingQuote = Boundary.QuoteStart;
                                 break;
@@ -117,7 +121,7 @@ namespace System.CommandLine.Parsing
                         case Boundary.TokenStart:
                             break;
                         default:
-                            yield return CurrentToken();
+                            yield return CurrentWord();
                             break;
                     }
                 }
@@ -125,14 +129,85 @@ namespace System.CommandLine.Parsing
 
             void Advance() => pos++;
 
-            string CurrentToken()
-            {
-                return memory.Slice(startTokenIndex, IndexOfEndOfToken()).ToString().Replace("\"", "");
-            }
-
-            int IndexOfEndOfToken() => pos - startTokenIndex;
+            CommandLineWord CurrentWord(int? start = null, int? end = null) =>
+                new(memory.Slice(startTokenIndex, pos - startTokenIndex).ToString().Replace("\"", ""),
+                    start ?? startTokenIndex, end ?? pos);
 
             bool IsAtEndOfInput() => pos == memory.Length;
+        }
+
+        internal static ParseResult ParseForCompletion(
+            Command command, string commandLine, ParserConfiguration configuration, bool bashEscapes)
+        {
+            var words = SplitCompletionLine(commandLine, bashEscapes).ToArray();
+            var result = Parse(command, words.Select(word => word.Value).ToArray(), commandLine, configuration);
+            result.CompletionWords = words;
+            return result;
+        }
+
+        // Shells can pass unfinished words and use single quotes. Backslash is an escape
+        // in Bash but a path separator in PowerShell, even just before a closing quote.
+        private static IEnumerable<CommandLineWord> SplitCompletionLine(string input, bool bashEscapes)
+        {
+            var word = new StringBuilder();
+            int start = -1;
+            char quote = '\0';
+
+            for (int i = 0; i < input.Length; i++)
+            {
+                char character = input[i];
+                if (quote == '\0' && char.IsWhiteSpace(character))
+                {
+                    if (start >= 0)
+                    {
+                        yield return new(word.ToString(), start, i);
+                        word.Clear();
+                        start = -1;
+                    }
+                    continue;
+                }
+
+                if (start < 0)
+                {
+                    start = i;
+                }
+
+                if (bashEscapes && character == '\\' && i + 1 < input.Length && IsEscaped(input[i + 1], quote))
+                {
+                    word.Append(input[++i]);
+                }
+                else if (quote == '\0' && character is '\'' or '"')
+                {
+                    quote = character;
+                }
+                else if (character == quote)
+                {
+                    quote = '\0';
+                }
+                else
+                {
+                    word.Append(character);
+                }
+            }
+
+            if (start >= 0)
+            {
+                yield return new(word.ToString(), start, input.Length);
+            }
+
+            static bool IsEscaped(char character, char quote) => quote switch
+            {
+                '"' => character is '"' or '\\' or '$' or '`',
+                '\0' => true,
+                _ => false
+            };
+        }
+
+        internal readonly struct CommandLineWord(string value, int start, int end)
+        {
+            internal string Value { get; } = value;
+            internal int Start { get; } = start;
+            internal int End { get; } = end;
         }
 
         private static ParseResult Parse(

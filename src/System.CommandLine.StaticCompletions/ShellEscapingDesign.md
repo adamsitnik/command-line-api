@@ -345,6 +345,8 @@ That operation splits candidates that contain spaces.
 Dynamic completion output must use an equivalent record-preserving path.
 It must not become unquoted input to a second shell evaluation.
 It dequotes the current word for prefix matching, skips empty records, and quotes each kept candidate as in rule 7.
+Bash callers set `DOTNET_SUGGEST_SHELL=bash` for the request so the application can interpret backslash escapes
+without changing how it reads backslashes from other shells.
 
 ### Zsh
 
@@ -407,8 +409,6 @@ The PowerShell provider must:
    with `:`, which PowerShell would parse as a parameter name.
    On Unix, also quote `*`, `?`, and `[`, because PowerShell can expand native-command arguments as globs.
    Leave other completion text as bare words.
-   The application's `[suggest]` directive receives the raw command line on the next completion and does not remove
-   PowerShell single quotes.
 
 Rule 5 makes typed `*`, `?`, and `[` characters literal prefix text.
 The `dotnet-suggest` PowerShell shim applies rule 6 to the values it receives.

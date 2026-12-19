@@ -49,11 +49,12 @@ namespace System.CommandLine.Parsing
                 ? 0
                 : FirstArgIsNotRootCommand;
 
-            for (; i < args.Count; i++)
+            List<(string Value, int Position)>? expandedArgs = null;
+            for (; i < (expandedArgs?.Count ?? args.Count); i++)
             {
-                var arg = i == FirstArgIsNotRootCommand
-                    ? rootCommand.Name
-                    : args[i];
+                var (arg, position) = i == FirstArgIsNotRootCommand
+                    ? (rootCommand.Name, i)
+                    : expandedArgs is null ? (args[i], i) : expandedArgs[i];
 
                 if (foundDoubleDash)
                 {
@@ -113,9 +114,9 @@ namespace System.CommandLine.Parsing
                     {
                         if (newTokens is not null && newTokens.Count > 0)
                         {
-                            List<string> listWithReplacedTokens = args.ToList();
-                            listWithReplacedTokens.InsertRange(i + 1, newTokens);
-                            args = listWithReplacedTokens;
+                            // Expansion must not shift the positions of words typed on the command line.
+                            expandedArgs ??= args.Select((value, index) => (value, index)).ToList();
+                            expandedArgs.InsertRange(i + 1, newTokens.Select(token => (token, position)));
                         }
                         continue;
                     }
@@ -173,24 +174,24 @@ namespace System.CommandLine.Parsing
                 }
                 else if (!configuration.EnablePosixBundling ||
                          !CanBeUnbundled(arg) ||
-                         !TryUnbundle(arg.AsSpan(1), i))
+                         !TryUnbundle(arg.AsSpan(1), position))
                 {
                     tokenList.Add(Argument(arg));
                 }
 
-                Token Argument(string value) => new(value, TokenType.Argument, default, i);
+                Token Argument(string value) => new(value, TokenType.Argument, default, position);
 
-                Token CommandArgument(string value, Command command) => new(value, TokenType.Argument, command, i);
+                Token CommandArgument(string value, Command command) => new(value, TokenType.Argument, command, position);
 
-                Token OptionArgument(string value, Option option) => new(value, TokenType.Argument, option, i);
+                Token OptionArgument(string value, Option option) => new(value, TokenType.Argument, option, position);
 
-                Token Command(string value, Command cmd) => new(value, TokenType.Command, cmd, i);
+                Token Command(string value, Command cmd) => new(value, TokenType.Command, cmd, position);
 
-                Token Option(string value, Option option) => new(value, TokenType.Option, option, i);
+                Token Option(string value, Option option) => new(value, TokenType.Option, option, position);
 
-                Token DoubleDash() => new("--", TokenType.DoubleDash, default, i);
+                Token DoubleDash() => new("--", TokenType.DoubleDash, default, position);
 
-                Token Directive(string value, Directive? directive) => new(value, TokenType.Directive, directive, i);
+                Token Directive(string value, Directive? directive) => new(value, TokenType.Directive, directive, position);
             }
 
             tokens = tokenList;

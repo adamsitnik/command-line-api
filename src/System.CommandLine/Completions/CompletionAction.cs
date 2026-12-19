@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.CommandLine.Invocation;
+using System.CommandLine.Parsing;
 using System.Linq;
 #if NET
 using System.Buffers;
@@ -28,7 +29,11 @@ internal sealed class CompletionAction : SynchronousCommandLineAction
 
         var commandLineToComplete = CompletionContext.LastNonDirectiveToken(parseResult)?.Value ?? "";
 
-        var completionParseResult = parseResult.RootCommandResult.Command.Parse(commandLineToComplete, parseResult.Configuration);
+        var completionParseResult = CommandLineParser.ParseForCompletion(
+            parseResult.RootCommandResult.Command,
+            commandLineToComplete,
+            parseResult.Configuration,
+            bashEscapes: Environment.GetEnvironmentVariable("DOTNET_SUGGEST_SHELL") == "bash");
 
         var completions = completionParseResult.GetCompletions(position);
 

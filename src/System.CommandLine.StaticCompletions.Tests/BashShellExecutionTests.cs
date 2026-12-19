@@ -51,6 +51,10 @@ public class BashShellExecutionTests(BashTool bash) : ShellExecutionTestBase, IC
         var generatedScript = new BashShellProvider().GenerateCompletions(command);
         var script = $$"""
             {{generatedScript}}
+            completion-test-command() {
+                [[ $DOTNET_SUGGEST_SHELL == bash ]] || return 1
+                command completion-test-command "$@"
+            }
             for quote in "'" '"'; do
                 COMP_WORDS=(completion-test-command "${quote}dyn")
                 COMP_CWORD=1

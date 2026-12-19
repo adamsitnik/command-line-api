@@ -101,6 +101,8 @@ namespace System.CommandLine
         /// <remarks>This value will not be set when the parser is called from <c>Program.Main</c>. It is primarily used when calculating suggestions via the <c>dotnet-suggest</c> tool.</remarks>
         internal string? CommandLineText { get; }
 
+        internal CommandLineParser.CommandLineWord[]? CompletionWords { get; set; }
+
         /// <summary>
         /// Gets the list of tokens used on the command line that were not matched by the parser.
         /// </summary>
@@ -230,7 +232,15 @@ namespace System.CommandLine
         public IEnumerable<CompletionItem> GetCompletions(
             int? position = null)
         {
-            SymbolResult currentSymbolResult = SymbolToComplete(position);
+            var context = GetCompletionContext();
+
+            if (position is not null &&
+                context is TextCompletionContext tcc)
+            {
+                context = tcc.AtCursorPosition(position.Value);
+            }
+
+            SymbolResult currentSymbolResult = SymbolToComplete(context);
 
             Symbol currentSymbol = currentSymbolResult switch
             {
@@ -239,14 +249,6 @@ namespace System.CommandLine
                 DirectiveResult directiveResult => directiveResult.Directive,
                 _ => ((CommandResult)currentSymbolResult).Command
             };
-
-            var context = GetCompletionContext();
-
-            if (position is not null &&
-                context is TextCompletionContext tcc)
-            {
-                context = tcc.AtCursorPosition(position.Value);
-            }
 
             var completions = currentSymbol.GetCompletions(context);
 
@@ -336,7 +338,7 @@ namespace System.CommandLine
 
         internal IReadOnlyList<CommandLineAction>? PreActions => _preActions;
 
-        private SymbolResult SymbolToComplete(int? position = null)
+        private SymbolResult SymbolToComplete(CompletionContext context)
         {
             var commandResult = CommandResult;
 
@@ -356,7 +358,7 @@ namespace System.CommandLine
                     }
                     else if (item is OptionResult option)
                     {
-                        if (WillAcceptAnArgument(this, position, option))
+                        if (WillAcceptAnArgument(context, option))
                         {
                             yield return option;
                         }
@@ -365,8 +367,7 @@ namespace System.CommandLine
             }
 
             static bool WillAcceptAnArgument(
-                ParseResult parseResult,
-                int? position,
+                CompletionContext context,
                 OptionResult optionResult)
             {
                 if (optionResult.Implicit)
@@ -379,37 +380,15 @@ namespace System.CommandLine
                     return true;
                 }
 
-                var completionContext = parseResult.GetCompletionContext();
-
-                if (completionContext is TextCompletionContext textCompletionContext)
+                if (context is TextCompletionContext textCompletionContext)
                 {
-                    if (position.HasValue)
-                    {
-                        textCompletionContext = textCompletionContext.AtCursorPosition(position.Value);
-                    }
-
-                    if (textCompletionContext.WordToComplete.Length > 0)
-                    {
-                        var tokenToComplete = optionResult.Tokens
-                            .LastOrDefault(token => token.Position == textCompletionContext.WordIndex);
-
-                        if (tokenToComplete is null)
-                        {
-                            return false;
-                        }
-
-                        if (textCompletionContext.WordToComplete.Equals(tokenToComplete.Value, StringComparison.Ordinal))
-                        {
-                            return true;
-                        }
-
-                        var tokenValue = tokenToComplete.Value.Trim('\'', '"');
-                        return textCompletionContext.IsQuotedWord &&
-                               textCompletionContext.WordToComplete.StartsWith(tokenValue, StringComparison.Ordinal);
-                    }
+                    return textCompletionContext.WordIndex >= 0 &&
+                           textCompletionContext.WordToComplete.Length > 0 &&
+                           optionResult.Tokens.Any(token => token.Position == textCompletionContext.WordIndex &&
+                                                           token.Value == textCompletionContext.WordToComplete);
                 }
 
-                return !optionResult.IsArgumentLimitReached;
+                return false;
             }
         }
     }

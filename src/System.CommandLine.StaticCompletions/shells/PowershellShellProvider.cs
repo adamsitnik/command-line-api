@@ -93,8 +93,7 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
     /// <remarks>
     /// PowerShell inserts <c>CompletionText</c> as typed text. After filtering, a value that contains whitespace, a quote,
     /// or a character that PowerShell parses as syntax in argument mode is written as a single-quoted literal, so it is
-    /// inserted as one argument. Other values stay bare words, because the application's <c>[suggest]</c> directive
-    /// receives the raw command line and does not remove PowerShell single quotes.
+    /// inserted as one argument. Other values stay bare words.
     /// </remarks>
     private static void WriteFilterAndSort(IndentedTextWriter writer)
     {

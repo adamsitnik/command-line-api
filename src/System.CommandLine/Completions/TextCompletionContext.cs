@@ -12,7 +12,7 @@ public class TextCompletionContext : CompletionContext
         ParseResult parseResult,
         string commandLineText,
         int cursorPosition)
-        : this(parseResult, commandLineText, cursorPosition, CompletionContext.GetWordAtPosition(commandLineText, cursorPosition))
+        : this(parseResult, commandLineText, cursorPosition, GetWordAtPosition(parseResult, commandLineText, cursorPosition))
     {
     }
 
@@ -20,12 +20,11 @@ public class TextCompletionContext : CompletionContext
         ParseResult parseResult,
         string commandLineText,
         int cursorPosition,
-        (string Word, int WordIndex, bool WasQuoted) currentWord) : base(parseResult, currentWord.Word)
+        (string Word, int WordIndex) currentWord) : base(parseResult, currentWord.Word)
     {
         CommandLineText = commandLineText;
         CursorPosition = cursorPosition;
         WordIndex = currentWord.WordIndex;
-        IsQuotedWord = currentWord.WasQuoted;
     }
 
     internal TextCompletionContext(
@@ -43,8 +42,6 @@ public class TextCompletionContext : CompletionContext
     /// The complete text of the command line prior to splitting, including any additional whitespace.
     /// </summary>
     public string CommandLineText { get; }
-
-    internal bool IsQuotedWord { get; }
 
     internal int WordIndex { get; }
 

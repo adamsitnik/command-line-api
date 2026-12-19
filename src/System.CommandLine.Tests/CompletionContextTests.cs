@@ -225,10 +225,10 @@ namespace System.CommandLine.Tests
         }
 
         [Theory]
-        [InlineData("the-command 'some value", "some value")]
         [InlineData("the-command \"some value\"", "some value")]
         [InlineData("the-command \"some value\" suffix", "suffix")]
-        public void When_position_is_specified_inside_quotes_it_returns_the_current_word(
+        [InlineData("the-command O'Br", "O'Br")]
+        public void Completion_uses_the_string_parsers_word_boundaries(
             string commandLine,
             string expected)
         {

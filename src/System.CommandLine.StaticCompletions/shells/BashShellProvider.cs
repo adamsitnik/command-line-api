@@ -236,7 +236,7 @@ public class BashShellProvider : IShellProvider
     /// </list>
     /// </remarks>
     private const string DynamicChoicesPrompt =
-        $$"""while IFS= read -r completion; do [[ -n $completion && $completion == "$completion_prefix"* ]] && { {{QuoteCompletionPrompt}}; COMPREPLY+=("$completion"); }; done < <(${COMP_WORDS[0]} "[suggest:${COMP_POINT}]" "${COMP_LINE}" 2>/dev/null)""";
+        $$"""while IFS= read -r completion; do [[ -n $completion && $completion == "$completion_prefix"* ]] && { {{QuoteCompletionPrompt}}; COMPREPLY+=("$completion"); }; done < <(DOTNET_SUGGEST_SHELL=bash "${COMP_WORDS[0]}" "[suggest:${COMP_POINT}]" "${COMP_LINE}" 2>/dev/null)""";
 
     /// <summary>
     /// Adds the static words in <c>$opts</c> (subcommands, options, and static argument values) that start with <c>$cur</c>.

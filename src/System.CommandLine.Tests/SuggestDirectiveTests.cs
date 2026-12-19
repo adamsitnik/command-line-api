@@ -3,6 +3,7 @@
 
 using FluentAssertions;
 using Microsoft.VisualStudio.TestPlatform.Utilities;
+using System.Collections.Generic;
 using System.CommandLine.Completions;
 using System.CommandLine.Help;
 using System.IO;
@@ -117,11 +118,13 @@ namespace System.CommandLine.Tests
         [InlineData("--value \"dynamic s")]
         [InlineData("--value 'dynamic'")]
         [InlineData("--value 'dynamic s'")]
-        public async Task It_matches_dynamic_completions_for_quoted_option_values(string commandLine)
+        [InlineData("--other 'some value' --value dyn")]
+        [InlineData("--other \"C:\\some directory\\\" --value dyn")]
+        public async Task It_matches_dynamic_completions_at_shell_word_boundaries(string commandLine)
         {
             var option = new Option<string>("--value");
             option.CompletionSources.Add(_ => [new CompletionItem("dynamic space")]);
-            var rootCommand = new RootCommand { option };
+            var rootCommand = new RootCommand { new Option<string>("--other"), option };
             var output = new StringWriter();
 
             await rootCommand
@@ -139,6 +142,29 @@ namespace System.CommandLine.Tests
             var rootCommand = new RootCommand { option };
 
             rootCommand.Parse("--value a a").GetCompletions().Should().BeEmpty();
+        }
+
+        [Theory]
+        [InlineData("--value O'Br", "O'Brien")]
+        [InlineData("--other 'a b' --value a", "apple")]
+        [InlineData("@args.rsp --value a", "apple")]
+        public void It_matches_the_parsed_option_token_at_the_cursor(string commandLine, string expected)
+        {
+            var option = new Option<string>("--value");
+            option.CompletionSources.Add("O'Brien", "apple");
+            var rootCommand = new RootCommand { new Option<string>("--other"), option };
+            var configuration = new ParserConfiguration
+            {
+                ResponseFileTokenReplacer = (string _, out IReadOnlyList<string>? tokens, out string? error) =>
+                {
+                    tokens = ["--other", "previous"];
+                    error = null;
+                    return true;
+                }
+            };
+
+            rootCommand.Parse(commandLine, configuration).GetCompletions()
+                .Should().ContainSingle().Which.Label.Should().Be(expected);
         }
 
         [Theory]
