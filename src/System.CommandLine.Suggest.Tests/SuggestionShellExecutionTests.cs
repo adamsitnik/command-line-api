@@ -26,7 +26,11 @@ namespace System.CommandLine.Suggest.Tests
             var script = $$"""
                 dotnet-suggest() {
                     if [[ $1 == get ]]; then
-                        printf '%s\n' 'plain space' "plain'quote" 'plain\backslash' 'plain[bracket]' '$(printf EXECUTED >&2)' '-leading' 'a,b'
+                        case "${@: -1}" in
+                            'echo bl') [[ $DOTNET_SUGGEST_SHELL == bash ]] && printf '%s\n' 'azure';;
+                            'echo plain['|"echo 'plain[") printf '%s\n' 'plain[bracket]';;
+                            *) printf '%s\n' 'plain space' "plain'quote" 'plain\backslash' 'plain[bracket]' '$(printf EXECUTED >&2)' '-leading' 'a,b';;
+                        esac
                     else
                         printf '%s\n' echo
                     fi
@@ -51,16 +55,25 @@ namespace System.CommandLine.Suggest.Tests
                     [[ ${COMPREPLY[i]} == "${expected[i]}" ]] || exit 2
                 done
                 COMP_WORDS=(echo 'plain[')
+                COMP_LINE='echo plain['
+                COMP_POINT=${#COMP_LINE}
                 _dotnet_bash_complete
                 printf -v escaped '%q' 'plain[bracket]'
                 [[ ${#COMPREPLY[@]} == 1 && ${COMPREPLY[0]} == "$escaped" ]] || exit 3
                 COMP_WORDS=(echo "'plain[")
+                COMP_LINE="echo 'plain["
+                COMP_POINT=${#COMP_LINE}
                 _dotnet_bash_complete
                 [[ ${#COMPREPLY[@]} == 1 && ${COMPREPLY[0]} == 'plain[bracket]' ]] || exit 4
+                COMP_WORDS=(echo bl)
+                COMP_LINE='echo bl'
+                COMP_POINT=${#COMP_LINE}
+                _dotnet_bash_complete
+                [[ ${#COMPREPLY[@]} == 1 && ${COMPREPLY[0]} == 'azure' ]] || exit 5
                 printf OK
                 """;
 
-            var result = await RunShell("bash", "--noprofile", "--norc", "-c", script);
+            var result = await RunShell("bash", script.Replace("\r\n", "\n"), "--noprofile", "--norc", "-s");
 
             result.ExitCode.Should().Be(0, result.Error);
             result.Output.Should().Be("OK");
@@ -91,7 +104,7 @@ namespace System.CommandLine.Suggest.Tests
                 _dotnet_zsh_complete
                 """;
 
-            var result = await RunShell("zsh", "-f", "-c", script);
+            var result = await RunShell("zsh", null, "-f", "-c", script);
 
             result.ExitCode.Should().Be(0, result.Error);
             result.Output.Split('\u001e', StringSplitOptions.RemoveEmptyEntries).Should().Equal(
@@ -154,7 +167,7 @@ namespace System.CommandLine.Suggest.Tests
                 }
                 """;
 
-            var result = await RunShell("pwsh", "-NoProfile", "-NonInteractive", "-Command", script);
+            var result = await RunShell("pwsh", null, "-NoProfile", "-NonInteractive", "-Command", script);
 
             result.ExitCode.Should().Be(0, result.Error);
             result.Output.Split('\u001e', StringSplitOptions.RemoveEmptyEntries).Should().Equal(
@@ -171,12 +184,14 @@ namespace System.CommandLine.Suggest.Tests
             return output.ToString();
         }
 
-        private static async Task<(int ExitCode, string Output, string Error)> RunShell(string executable, params string[] arguments)
+        private static async Task<(int ExitCode, string Output, string Error)> RunShell(
+            string executable, string? standardInput, params string[] arguments)
         {
             var startInfo = new ProcessStartInfo
             {
                 FileName = ShellToolFactAttribute.FindExecutable(executable) ??
                     throw new InvalidOperationException($"The '{executable}' executable is not installed."),
+                RedirectStandardInput = standardInput is not null,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 StandardOutputEncoding = Encoding.UTF8,
@@ -191,6 +206,11 @@ namespace System.CommandLine.Suggest.Tests
                 throw new InvalidOperationException($"Could not start '{executable}'.");
             var output = process.StandardOutput.ReadToEndAsync();
             var error = process.StandardError.ReadToEndAsync();
+            if (standardInput is not null)
+            {
+                await process.StandardInput.WriteAsync(standardInput);
+                process.StandardInput.Close();
+            }
             await process.WaitForExitAsync();
             return (process.ExitCode, await output, await error);
         }

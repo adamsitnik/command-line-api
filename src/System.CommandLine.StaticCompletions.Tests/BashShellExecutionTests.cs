@@ -41,7 +41,7 @@ public class BashShellExecutionTests(BashTool bash) : ShellExecutionTestBase, IC
     }
 
     [BashFact]
-    public async Task Preserves_dynamic_candidates_with_open_quoted_prefixes()
+    public async Task Preserves_dynamic_insertions_even_when_they_do_not_start_with_the_quoted_prefix()
     {
         using var fixture = new CompletionExecutable();
         var command = new Command("completion-test-command")
@@ -73,8 +73,7 @@ public class BashShellExecutionTests(BashTool bash) : ShellExecutionTestBase, IC
 
         result.ExitCode.Should().Be(0, result.StandardError);
         result.StandardError.Should().BeEmpty();
-        var expected = ExpectedDynamicCandidates(fixture.SideEffectPath)
-            .Where(value => value.StartsWith("dynamic", StringComparison.Ordinal));
+        var expected = ExpectedDynamicCandidates(fixture.SideEffectPath);
         ParseRecords(result.StandardOutput).Should().BeEquivalentTo(expected.Concat(expected));
         File.Exists(fixture.SideEffectPath).Should().BeFalse();
     }

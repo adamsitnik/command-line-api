@@ -344,9 +344,9 @@ That operation splits candidates that contain spaces.
 
 Dynamic completion output must use an equivalent record-preserving path.
 It must not become unquoted input to a second shell evaluation.
-It dequotes the current word for prefix matching, skips empty records, and quotes each kept candidate as in rule 7.
-Bash callers set `DOTNET_SUGGEST_SHELL=bash` for the request so the application can interpret backslash escapes
-without changing how it reads backslashes from other shells.
+The application matches completion labels before returning insertion text, so Bash skips only empty records and quotes
+each remaining candidate as in rule 7. Bash callers set `DOTNET_SUGGEST_SHELL=bash` for the request so the application
+can interpret backslash escapes without changing how it reads backslashes from other shells.
 
 ### Zsh
 

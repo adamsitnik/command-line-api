@@ -1,38 +1,27 @@
-#!/usr/bin/env bash
+﻿#!/usr/bin/env bash
 
 _mycommand() {
 
     cur="${COMP_WORDS[COMP_CWORD]}" 
     prev="${COMP_WORDS[COMP_CWORD-1]}" 
     COMPREPLY=()
-    local quote='' escaped=false completion_prefix='' char next index
+    local quote='' char next index
     for ((index = 0; index < ${#cur}; index++)); do
         char="${cur:index:1}"
         if [[ $quote == "'" ]]; then
-            if [[ $char == "'" ]]; then quote=''; else completion_prefix+="$char"; fi
-            continue
-        fi
-        if [[ $escaped == true ]]; then
-            completion_prefix+="$char"
-            escaped=false
+            if [[ $char == "'" ]]; then quote=''; fi
             continue
         fi
         if [[ $quote == '"' ]]; then
             if [[ $char == '"' ]]; then quote=''; continue; fi
             if [[ $char == '\' && $((index + 1)) -lt ${#cur} ]]; then
                 next="${cur:index+1:1}"
-                case $next in '"'|\\|'$'|'`') escaped=true; continue;; esac
+                if [[ $next == '"' || $next == '\' ]]; then index=$((index + 1)); fi
             fi
-            completion_prefix+="$char"
             continue
         fi
-        if [[ $char == '\' ]]; then escaped=true; continue; fi
-        case $char in
-            "'"|'"') quote=$char;;
-            *) completion_prefix+="$char";;
-        esac
+        if [[ $char == '\' ]]; then index=$((index + 1)); elif [[ $char == "'" || $char == '"' ]]; then quote=$char; fi
     done
-    if [[ $escaped == true ]]; then completion_prefix+='\'; fi
     
     opts=''\''subcommand'\'''
     
@@ -85,34 +74,23 @@ _mycommand_subcommand() {
     cur="${COMP_WORDS[COMP_CWORD]}" 
     prev="${COMP_WORDS[COMP_CWORD-1]}" 
     COMPREPLY=()
-    local quote='' escaped=false completion_prefix='' char next index
+    local quote='' char next index
     for ((index = 0; index < ${#cur}; index++)); do
         char="${cur:index:1}"
         if [[ $quote == "'" ]]; then
-            if [[ $char == "'" ]]; then quote=''; else completion_prefix+="$char"; fi
-            continue
-        fi
-        if [[ $escaped == true ]]; then
-            completion_prefix+="$char"
-            escaped=false
+            if [[ $char == "'" ]]; then quote=''; fi
             continue
         fi
         if [[ $quote == '"' ]]; then
             if [[ $char == '"' ]]; then quote=''; continue; fi
             if [[ $char == '\' && $((index + 1)) -lt ${#cur} ]]; then
                 next="${cur:index+1:1}"
-                case $next in '"'|\\|'$'|'`') escaped=true; continue;; esac
+                if [[ $next == '"' || $next == '\' ]]; then index=$((index + 1)); fi
             fi
-            completion_prefix+="$char"
             continue
         fi
-        if [[ $char == '\' ]]; then escaped=true; continue; fi
-        case $char in
-            "'"|'"') quote=$char;;
-            *) completion_prefix+="$char";;
-        esac
+        if [[ $char == '\' ]]; then index=$((index + 1)); elif [[ $char == "'" || $char == '"' ]]; then quote=$char; fi
     done
-    if [[ $escaped == true ]]; then completion_prefix+='\'; fi
     
     opts=''\''nested'\'''
     
@@ -165,34 +143,23 @@ _mycommand_subcommand_nested() {
     cur="${COMP_WORDS[COMP_CWORD]}" 
     prev="${COMP_WORDS[COMP_CWORD-1]}" 
     COMPREPLY=()
-    local quote='' escaped=false completion_prefix='' char next index
+    local quote='' char next index
     for ((index = 0; index < ${#cur}; index++)); do
         char="${cur:index:1}"
         if [[ $quote == "'" ]]; then
-            if [[ $char == "'" ]]; then quote=''; else completion_prefix+="$char"; fi
-            continue
-        fi
-        if [[ $escaped == true ]]; then
-            completion_prefix+="$char"
-            escaped=false
+            if [[ $char == "'" ]]; then quote=''; fi
             continue
         fi
         if [[ $quote == '"' ]]; then
             if [[ $char == '"' ]]; then quote=''; continue; fi
             if [[ $char == '\' && $((index + 1)) -lt ${#cur} ]]; then
                 next="${cur:index+1:1}"
-                case $next in '"'|\\|'$'|'`') escaped=true; continue;; esac
+                if [[ $next == '"' || $next == '\' ]]; then index=$((index + 1)); fi
             fi
-            completion_prefix+="$char"
             continue
         fi
-        if [[ $char == '\' ]]; then escaped=true; continue; fi
-        case $char in
-            "'"|'"') quote=$char;;
-            *) completion_prefix+="$char";;
-        esac
+        if [[ $char == '\' ]]; then index=$((index + 1)); elif [[ $char == "'" || $char == '"' ]]; then quote=$char; fi
     done
-    if [[ $escaped == true ]]; then completion_prefix+='\'; fi
     
     opts=''
     
