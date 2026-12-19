@@ -54,7 +54,9 @@ public class BashShellExecutionTests(BashTool bash) : ShellExecutionTestBase, IC
             completion-test-command() {
                 [[ $DOTNET_SUGGEST_SHELL == bash ]] || return 1
                 command completion-test-command "$@"
+                printf '%s\n' 'say "hi"' 'bang!missing_event' "'leading" '!bang' '\$(touch {{fixture.SideEffectPath}})' 'trailing\' '\"hello' 'back\\slash'
             }
+            set -o history -H
             for quote in "'" '"'; do
                 COMP_WORDS=(completion-test-command "${quote}dyn")
                 COMP_CWORD=1
@@ -62,7 +64,15 @@ public class BashShellExecutionTests(BashTool bash) : ShellExecutionTestBase, IC
                 COMP_POINT=${#COMP_LINE}
                 _completion_test_command
                 for reply in "${COMPREPLY[@]}"; do
-                    eval "inserted=($quote$reply$quote)"
+                    # Readline elides an inserted leading quote that matches the open quote
+                    inserted_reply=$reply
+                    [[ $inserted_reply == "$quote"* ]] && inserted_reply=${inserted_reply#"$quote"}
+                    # readline closes the quote only when the inserted text does not end with it
+                    closing=$quote
+                    [[ $inserted_reply == *"$quote" ]] && closing=''
+                    # an interactive shell history-expands the inserted text before parsing it
+                    history -p "$quote$inserted_reply$closing" >/dev/null || exit 4
+                    eval "inserted=($quote$inserted_reply$closing)"
                     (( ${#inserted[@]} == 1 )) || exit 3
                     printf '%s\x1e' "${inserted[0]}"
                 done
@@ -73,9 +83,78 @@ public class BashShellExecutionTests(BashTool bash) : ShellExecutionTestBase, IC
 
         result.ExitCode.Should().Be(0, result.StandardError);
         result.StandardError.Should().BeEmpty();
-        var expected = ExpectedDynamicCandidates(fixture.SideEffectPath);
+        var expected = ExpectedDynamicCandidates(fixture.SideEffectPath)
+            .Concat(["say \"hi\"", "bang!missing_event", "'leading", "!bang", $"\\$(touch {fixture.SideEffectPath})", "trailing\\", "\\\"hello", "back\\\\slash"]);
         ParseRecords(result.StandardOutput).Should().BeEquivalentTo(expected.Concat(expected));
         File.Exists(fixture.SideEffectPath).Should().BeFalse();
+    }
+
+    [BashFact]
+    public async Task Inserts_only_the_text_that_readline_replaces()
+    {
+        using var fixture = new CompletionExecutable();
+        var command = new Command("completion-test-command")
+        {
+            new Argument<string>("dynamic") { IsDynamic = true }
+        };
+        var generatedScript = new BashShellProvider().GenerateCompletions(command);
+        var script = $$"""
+            {{generatedScript}}
+            completion-test-command() {
+                printf '%s\n' 'http://example.com' 'key=value' 'foobar' 'user@host' 'other'
+            }
+            # readline replaces only the text after the last COMP_WORDBREAKS character or open quote, but keeps a '@' break
+            complete_line() {
+                COMP_LINE=$1
+                COMP_POINT=${#COMP_LINE}
+                shift
+                COMP_WORDS=(completion-test-command "$@")
+                COMP_CWORD=$((${#COMP_WORDS[@]} - 1))
+                _completion_test_command
+                printf '%s\x1e' "${COMPREPLY[@]}" '|'
+            }
+            complete_line 'completion-test-command http://ex' http : //ex
+            complete_line 'completion-test-command http:' http :
+            complete_line 'completion-test-command key=va' key = va
+            complete_line 'completion-test-command foo"ba' 'foo"ba'
+            complete_line 'completion-test-command user@ho' user @ ho
+            """.Replace("\r\n", "\n");
+
+        var result = await RunShell(bash.Path, ["--noprofile", "--norc", "-c", script], fixture.DirectoryPath);
+
+        result.ExitCode.Should().Be(0, result.StandardError);
+        result.StandardError.Should().BeEmpty();
+        ParseRecords(result.StandardOutput).Should().Equal(
+            "//example.com", "|", "//example.com", "|", "value", "|", "bar", "|", "@host", "|");
+    }
+
+    [BashFact]
+    public async Task Completes_option_values_after_word_break_characters()
+    {
+        using var fixture = new CompletionExecutable();
+        var option = new Option<string>("--url");
+        option.CompletionSources.Add(["http://alpha", "http://beta"]);
+        var generatedScript = new BashShellProvider().GenerateCompletions(
+            new Command("completion-test-command") { option });
+        var script = $$"""
+            {{generatedScript}}
+            COMP_WORDS=(completion-test-command --url http : //al)
+            COMP_CWORD=4
+            COMP_LINE='completion-test-command --url http://al'
+            COMP_POINT=${#COMP_LINE}
+            _completion_test_command
+            printf '%s\x1e' "${COMPREPLY[@]}"
+            COMP_LINE='completion-test-command --url   http://al'
+            COMP_POINT=${#COMP_LINE}
+            _completion_test_command
+            printf '%s\x1e' "${COMPREPLY[@]}"
+            """.Replace("\r\n", "\n");
+
+        var result = await RunShell(bash.Path, ["--noprofile", "--norc", "-c", script], fixture.DirectoryPath);
+
+        result.ExitCode.Should().Be(0, result.StandardError);
+        result.StandardError.Should().BeEmpty();
+        ParseRecords(result.StandardOutput).Should().Equal("//alpha", "//alpha");
     }
 
     [BashFact]
@@ -130,9 +209,12 @@ public class BashShellExecutionTests(BashTool bash) : ShellExecutionTestBase, IC
                 COMP_LINE="completion-test-command --option $quote"
                 COMP_POINT=${#COMP_LINE}
                 _completion_test_command
-                # bash inserts each reply after the open quote, so the quoted reply must parse as exactly one shell word
+                # bash inserts each reply after the open quote, so the quoted reply must parse as exactly one shell word;
+                # readline closes the quote only when the inserted text does not end with it
                 for reply in "${COMPREPLY[@]}"; do
-                    eval "inserted=($quote$reply$quote)"
+                    closing=$quote
+                    [[ $reply == *"$quote" ]] && closing=''
+                    eval "inserted=($quote$reply$closing)"
                     (( ${#inserted[@]} == 1 )) || exit 3
                     printf '%s\x1e' "${inserted[0]}"
                 done

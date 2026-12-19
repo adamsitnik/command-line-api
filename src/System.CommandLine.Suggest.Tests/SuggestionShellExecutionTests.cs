@@ -29,6 +29,11 @@ namespace System.CommandLine.Suggest.Tests
                         case "${@: -1}" in
                             'echo bl') [[ $DOTNET_SUGGEST_SHELL == bash ]] && printf '%s\n' 'azure';;
                             'echo plain['|"echo 'plain[") printf '%s\n' 'plain[bracket]';;
+                            'echo http://ex'|'echo http:') printf '%s\n' 'http://example.com' 'other:value';;
+                            "echo 'qu") printf '%s\n' "quoted'";;
+                            'echo "ba') printf '%s\n' 'bang!x';;
+                            "echo '") printf '%s\n' "'leading";;
+                            'echo "') printf '%s\n' '!bang';;
                             *) printf '%s\n' 'plain space' "plain'quote" 'plain\backslash' 'plain[bracket]' '$(printf EXECUTED >&2)' '-leading' 'a,b';;
                         esac
                     else
@@ -41,15 +46,7 @@ namespace System.CommandLine.Suggest.Tests
                 COMP_LINE='echo '
                 COMP_POINT=${#COMP_LINE}
                 _dotnet_bash_complete
-                expected=()
-                for value in 'plain space' "plain'quote" 'plain\backslash' 'plain[bracket]' '$(printf EXECUTED >&2)' '-leading' 'a,b'; do
-                    if [[ ! $value =~ ^[[:alnum:]_./,:@%+=-]+$ ]]; then
-                        printf -v escaped '%q' "$value"
-                    else
-                        escaped=$value
-                    fi
-                    expected+=("$escaped")
-                done
+                expected=("'plain space'" "'plain'\\''quote'" "'plain\\backslash'" "'plain[bracket]'" "'\$(printf EXECUTED >&2)'" '-leading' 'a,b')
                 [[ ${#COMPREPLY[@]} == ${#expected[@]} ]] || exit 1
                 for i in "${!expected[@]}"; do
                     [[ ${COMPREPLY[i]} == "${expected[i]}" ]] || exit 2
@@ -58,8 +55,7 @@ namespace System.CommandLine.Suggest.Tests
                 COMP_LINE='echo plain['
                 COMP_POINT=${#COMP_LINE}
                 _dotnet_bash_complete
-                printf -v escaped '%q' 'plain[bracket]'
-                [[ ${#COMPREPLY[@]} == 1 && ${COMPREPLY[0]} == "$escaped" ]] || exit 3
+                [[ ${#COMPREPLY[@]} == 1 && ${COMPREPLY[0]} == "'plain[bracket]'" ]] || exit 3
                 COMP_WORDS=(echo "'plain[")
                 COMP_LINE="echo 'plain["
                 COMP_POINT=${#COMP_LINE}
@@ -70,6 +66,56 @@ namespace System.CommandLine.Suggest.Tests
                 COMP_POINT=${#COMP_LINE}
                 _dotnet_bash_complete
                 [[ ${#COMPREPLY[@]} == 1 && ${COMPREPLY[0]} == 'azure' ]] || exit 5
+                # readline replaces only the text after the last COMP_WORDBREAKS character
+                COMP_WORDS=(echo http : //ex)
+                COMP_CWORD=3
+                COMP_LINE='echo http://ex'
+                COMP_POINT=${#COMP_LINE}
+                _dotnet_bash_complete
+                [[ ${#COMPREPLY[@]} == 1 && ${COMPREPLY[0]} == '//example.com' ]] || exit 6
+                COMP_WORDS=(echo http :)
+                COMP_CWORD=2
+                COMP_LINE='echo http:'
+                COMP_POINT=${#COMP_LINE}
+                _dotnet_bash_complete
+                [[ ${#COMPREPLY[@]} == 1 && ${COMPREPLY[0]} == '//example.com' ]] || exit 7
+                # readline does not close the open quote when the inserted text ends with the quote character
+                COMP_WORDS=(echo "'qu")
+                COMP_CWORD=1
+                COMP_LINE="echo 'qu"
+                COMP_POINT=${#COMP_LINE}
+                _dotnet_bash_complete
+                [[ ${#COMPREPLY[@]} == 1 && ${COMPREPLY[0]} == "quoted'\\'''" ]] || exit 8
+                # a backslash does not stop history expansion inside double quotes
+                COMP_WORDS=(echo '"ba')
+                COMP_CWORD=1
+                COMP_LINE='echo "ba'
+                COMP_POINT=${#COMP_LINE}
+                _dotnet_bash_complete
+                [[ ${#COMPREPLY[@]} == 1 && ${COMPREPLY[0]} == "bang\"'!'\"x" ]] || exit 9
+                reply=${COMPREPLY[0]#\"}
+                history -p "\"$reply\"" >/dev/null || exit 10
+                eval "inserted=(\"$reply\")"
+                [[ ${#inserted[@]} == 1 && ${inserted[0]} == 'bang!x' ]] || exit 11
+                COMP_WORDS=(echo '"')
+                COMP_CWORD=1
+                COMP_LINE='echo "'
+                COMP_POINT=${#COMP_LINE}
+                _dotnet_bash_complete
+                [[ ${#COMPREPLY[@]} == 1 && ${COMPREPLY[0]} == "\"\"'!'\"bang" ]] || exit 12
+                reply=${COMPREPLY[0]#\"}
+                history -p "\"$reply\"" >/dev/null || exit 13
+                eval "inserted=(\"$reply\")"
+                [[ ${#inserted[@]} == 1 && ${inserted[0]} == '!bang' ]] || exit 14
+                COMP_WORDS=(echo "'")
+                COMP_CWORD=1
+                COMP_LINE="echo '"
+                COMP_POINT=${#COMP_LINE}
+                _dotnet_bash_complete
+                [[ ${#COMPREPLY[@]} == 1 && ${COMPREPLY[0]} == "''\\''leading" ]] || exit 15
+                reply=${COMPREPLY[0]#\'}
+                eval "inserted=('$reply')"
+                [[ ${#inserted[@]} == 1 && ${inserted[0]} == "'leading" ]] || exit 16
                 printf OK
                 """;
 

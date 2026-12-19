@@ -89,14 +89,14 @@ public class BashShellProvider : IShellProvider
         writer.WriteLine();
 
         // fill in a set of completions for all of the subcommands and flag options for the top-level command
-        writer.WriteTemplateLine<DoublySingleQuotedEscaper>($"opts='{completionWords}'");
+        WriteCompletionValues(completionWords, writer);
         writer.WriteLine();
 
         // emit a short-circuit for when the first argument index (COMP_CWORD) is 1 (the top-level command word)
         // in this short-circuit we'll just use the choices we set up above in $opts
         writer.WriteLine($"""if [[ $COMP_CWORD == "{dollarOne}" ]]; then""");
         writer.Indent++;
-        writer.WriteLine(OptsChoicesPrompt);
+        writer.WriteLine(CompletionValuesPrompt);
         if (hasDynamicArguments)
         {
             writer.WriteLine(DynamicChoicesPrompt);
@@ -131,7 +131,7 @@ public class BashShellProvider : IShellProvider
         }
 
         // write the final trailer for the overall completion script
-        writer.WriteLine(OptsChoicesPrompt);
+        writer.WriteLine(CompletionValuesPrompt);
         if (hasDynamicArguments)
         {
             writer.WriteLine(DynamicChoicesPrompt);
@@ -151,41 +151,70 @@ public class BashShellProvider : IShellProvider
 
     /// <summary>
     /// Initializes the completion state at the start of each completion function:
-    /// <c>cur</c> is the word being completed, <c>prev</c> is the word before it (used to find the option whose
+    /// <c>prev</c> is the word before the one being completed (used to find the option whose
     /// value is being completed), and <c>COMPREPLY</c>, the array bash reads the candidates from, starts empty.
     /// </summary>
+    /// <remarks>
+    /// Readline replaces only the text after the last unquoted <c>COMP_WORDBREAKS</c> character, such as <c>:</c> or
+    /// <c>=</c>, or after an open quote. Bash keeps a <c>@</c> or <c>$</c> break in the replaced text. The loop decodes
+    /// the shell word into <c>word</c> and the part that readline keeps into <c>prefix</c>, so candidates insert only
+    /// the text after <c>prefix</c>. It also finds an open quote, so a candidate can be encoded for insertion inside it.
+    /// </remarks>
     private static void WriteState(IndentedTextWriter writer)
     {
         // each line is written separately so that IndentedTextWriter indents every line
-        writer.WriteLine("""cur="${COMP_WORDS[COMP_CWORD]}" """);
-        writer.WriteLine("""prev="${COMP_WORDS[COMP_CWORD-1]}" """);
         writer.WriteLine("COMPREPLY=()");
-        // Find an open quote so the completion can be encoded for insertion inside it.
-        writer.WriteLine("local quote='' char next index");
-        writer.WriteLine("for ((index = 0; index < ${#cur}; index++)); do");
+        writer.WriteLine("local line quote='' word='' prefix='' open='' char index value_index word_present=false");
+        writer.WriteLine("local prev=''");
+        writer.WriteLine("local -a completion_values=()");
+        writer.WriteLine("line=${COMP_LINE:0:COMP_POINT}");
+        writer.WriteLine("for ((index = 0; index < ${#line}; index++)); do");
         writer.Indent++;
-        writer.WriteLine("char=\"${cur:index:1}\"");
-        writer.WriteLine("if [[ $quote == \"'\" ]]; then");
+        writer.WriteLine("char=${line:index:1}");
+        writer.WriteLine("""if [[ $quote == "'" ]]; then""");
         writer.Indent++;
-        writer.WriteLine("if [[ $char == \"'\" ]]; then quote=''; fi");
-        writer.WriteLine("continue");
+        writer.WriteLine("""if [[ $char == "'" ]]; then quote=''; else word+=$char; fi""");
+        writer.WriteLine("word_present=true");
+        writer.Indent--;
+        writer.WriteLine("""elif [[ $char == '\' && $((index + 1)) -lt ${#line} && ( -z $quote || ${line:index+1:1} == [\"\\\$\`] ) ]]; then""");
+        writer.Indent++;
+        writer.WriteLine("index=$((index + 1))");
+        writer.WriteLine("word+=${line:index:1}");
+        writer.WriteLine("word_present=true");
+        writer.Indent--;
+        writer.WriteLine("""elif [[ $char == "$quote" ]]; then""");
+        writer.Indent++;
+        writer.WriteLine("quote=''");
+        writer.Indent--;
+        writer.WriteLine("elif [[ -n $quote ]]; then");
+        writer.Indent++;
+        writer.WriteLine("word+=$char");
+        writer.WriteLine("word_present=true");
+        writer.Indent--;
+        writer.WriteLine("""elif [[ $char == "'" || $char == '"' ]]; then""");
+        writer.Indent++;
+        writer.WriteLine("quote=$char");
+        writer.WriteLine("open=$word");
+        writer.WriteLine("word_present=true");
+        writer.Indent--;
+        writer.WriteLine("elif [[ $char == [[:space:]] ]]; then");
+        writer.Indent++;
+        writer.WriteLine("[[ $word_present == true ]] && prev=$word");
+        writer.WriteLine("word=''");
+        writer.WriteLine("prefix=''");
+        writer.WriteLine("word_present=false");
+        writer.Indent--;
+        writer.WriteLine("else");
+        writer.Indent++;
+        writer.WriteLine("""[[ $char == [\$@] && $COMP_WORDBREAKS == *"$char"* ]] && prefix=$word""");
+        writer.WriteLine("word+=$char");
+        writer.WriteLine("word_present=true");
+        writer.WriteLine("""[[ $char != [\$@] && $COMP_WORDBREAKS == *"$char"* ]] && prefix=$word""");
         writer.Indent--;
         writer.WriteLine("fi");
-        writer.WriteLine("if [[ $quote == '\"' ]]; then");
-        writer.Indent++;
-        writer.WriteLine("if [[ $char == '\"' ]]; then quote=''; continue; fi");
-        writer.WriteLine("if [[ $char == '\\' && $((index + 1)) -lt ${#cur} ]]; then");
-        writer.Indent++;
-        writer.WriteLine("next=\"${cur:index+1:1}\"");
-        writer.WriteLine("""if [[ $next == '"' || $next == '\' ]]; then index=$((index + 1)); fi""");
-        writer.Indent--;
-        writer.WriteLine("fi");
-        writer.WriteLine("continue");
-        writer.Indent--;
-        writer.WriteLine("fi");
-        writer.WriteLine("""if [[ $char == '\' ]]; then index=$((index + 1)); elif [[ $char == "'" || $char == '"' ]]; then quote=$char; fi""");
         writer.Indent--;
         writer.WriteLine("done");
+        writer.WriteLine("[[ -n $quote ]] && prefix=$open");
     }
 
     /// <summary>
@@ -194,15 +223,20 @@ public class BashShellProvider : IShellProvider
     /// <remarks>
     /// <list type="bullet">
     /// <item>Outside quotes, safe bare words stay unchanged for the next <c>[suggest]</c> request.
-    /// Other candidates are quoted as one shell word with <c>printf %q</c>.</item>
+    /// Other candidates are single-quoted as one shell word, so the Bash parser can read them back literally.</item>
     /// <item>After an open single quote, only a single quote is special, so it is written as <c>'\''</c>.</item>
-    /// <item>After an open double quote, <c>\</c>, <c>$</c>, <c>`</c>, and <c>"</c> are special, so each is escaped with a backslash.</item>
+    /// <item>After an open double quote, <c>\</c>, <c>$</c>, <c>`</c>, and <c>"</c> are special, so each is escaped with a backslash.
+    /// A backslash does not stop history expansion of <c>!</c> there, so <c>!</c> is written as <c>"'!'"</c>.
+    /// The character-by-character encoder works on Bash 3.2, where the equivalent parameter expansion does not.</item>
+    /// <item>Readline closes the open quote after a single match only when the inserted text does not end with the
+    /// quote character. An encoded candidate that ends with it gets the closing quote explicitly. Readline also
+    /// elides a leading quote from an insertion that starts with the open quote, so the encoder duplicates it.</item>
     /// </list>
     /// The replacement strings are double-quoted, so bash treats them literally whether or not
     /// <c>patsub_replacement</c> is enabled.
     /// </remarks>
     private const string QuoteCompletionPrompt =
-        """if [[ $quote == "'" ]]; then completion=${completion//\'/"'\\''"}; elif [[ $quote == '"' ]]; then completion=${completion//\\/"\\\\"}; completion=${completion//\$/"\\\$"}; completion=${completion//\`/"\\\`"}; completion=${completion//\"/"\\\""}; elif [[ ! $completion =~ ^[[:alnum:]_./,:@%+=-]+$ ]]; then printf -v completion '%q' "$completion"; fi""";
+        """if [[ $quote == "'" ]]; then completion=${completion//\'/"'\\''"}; elif [[ $quote == '"' ]]; then local escaped='' character bang; printf -v bang '%b' '\042\047!\047\042'; for ((index = 0; index < ${#completion}; index++)); do character=${completion:index:1}; case $character in '\'|'"'|'$'|'`') escaped+="\\$character";; '!' ) escaped+=$bang;; *) escaped+=$character;; esac; done; completion=$escaped; elif [[ ! $completion =~ ^[[:alnum:]_./,:@%+=-]+$ ]]; then completion=${completion//\'/"'\\''"}; completion="'$completion'"; fi; if [[ -n $quote && $completion == "$quote"* ]]; then completion=$quote$completion; fi; if [[ -n $quote && $completion == *"$quote" ]]; then completion+=$quote; fi""";
 
     /// <summary>
     /// Adds the candidates that the application's <c>[suggest]</c> directive returns for dynamic completions.
@@ -214,39 +248,38 @@ public class BashShellProvider : IShellProvider
     /// <item>Each output line is one candidate. <c>IFS= read -r</c> keeps spaces and backslashes, and the
     /// <c>while</c> loop adds candidates to <c>COMPREPLY</c> as data, never through word splitting or <c>eval</c>.</item>
     /// <item>The application already matches the typed word against completion labels. Do not filter the
-    /// returned insertion text again; it can differ from the matching label.</item>
+    /// returned insertion text by the typed word again; it can differ from the matching label.</item>
+    /// <item>A candidate must start with <c>prefix</c>, the decoded text that readline keeps (see
+    /// <see cref="WriteState"/>), and only the text after <c>prefix</c> is inserted.</item>
     /// <item>Bash inserts <c>COMPREPLY</c> entries as typed text, so each candidate is quoted as one shell word
     /// (see <see cref="QuoteCompletionPrompt"/>).</item>
     /// <item><c>2&gt;/dev/null</c> keeps application errors out of the terminal while the user types.</item>
     /// </list>
     /// </remarks>
     private const string DynamicChoicesPrompt =
-        $$"""while IFS= read -r completion; do [[ -n $completion ]] && { {{QuoteCompletionPrompt}}; COMPREPLY+=("$completion"); }; done < <(DOTNET_SUGGEST_SHELL=bash "${COMP_WORDS[0]}" "[suggest:${COMP_POINT}]" "${COMP_LINE}" 2>/dev/null)""";
+        $$"""while IFS= read -r completion; do [[ $completion == "$prefix"?* ]] && { completion=${completion#"$prefix"}; {{QuoteCompletionPrompt}}; COMPREPLY+=("$completion"); }; done < <(DOTNET_SUGGEST_SHELL=bash "${COMP_WORDS[0]}" "[suggest:${COMP_POINT}]" "${COMP_LINE}" 2>/dev/null)""";
 
     /// <summary>
-    /// Adds the static words in <c>$opts</c> (subcommands, options, and static argument values) that start with <c>$cur</c>.
+    /// Adds static completions that start with the decoded <c>word</c>, inserting only the text after
+    /// <c>prefix</c> (see <see cref="WriteState"/>).
     /// </summary>
     /// <remarks>
-    /// <c>compgen -W</c> parses <c>$opts</c> as shell words, so each word in <c>$opts</c> is encoded separately
-    /// (see <see cref="DoublySingleQuotedEscaper"/>). <c>compgen</c> prints one match per line, and the <c>read</c> loop adds
-    /// each line to <c>COMPREPLY</c> quoted by <see cref="QuoteCompletionPrompt"/>, so a match that contains spaces is
-    /// inserted as one word.
+    /// The values are stored in a Bash array and iterated directly. Passing the decoded <c>word</c> to
+    /// <c>compgen -W</c> would dequote it a second time.
     /// </remarks>
-    private const string OptsChoicesPrompt =
-        $$"""while IFS= read -r completion; do {{QuoteCompletionPrompt}}; COMPREPLY+=("$completion"); done < <(compgen -W "$opts" -- "$cur")""";
+    private const string CompletionValuesPrompt =
+        $$"""for value_index in "${!completion_values[@]}"; do completion=${completion_values[value_index]}; [[ $completion == "$word"* && $completion == "$prefix"?* ]] || continue; completion=${completion#"$prefix"}; {{QuoteCompletionPrompt}}; COMPREPLY+=("$completion"); done""";
 
-    /// <summary>
-    /// The text before the word list of an option-value completion. It works like <see cref="OptsChoicesPrompt"/>,
-    /// but the option's static values are written inline instead of read from <c>$opts</c>.
-    /// </summary>
-    private const string StaticChoicesPromptStart =
-        $$"""while IFS= read -r completion; do {{QuoteCompletionPrompt}}; COMPREPLY+=("$completion"); done < <(compgen -W """;
+    private static void WriteCompletionValues(IReadOnlyList<string> values, IndentedTextWriter writer) =>
+        writer.WriteTemplateLine<BashSingleQuotedEscaper>($"completion_values=({Separated(values, Trusted(" "))})");
 
-    /// <summary>
-    /// The text after the word list of an option-value completion: it keeps only the values that start with <c>$cur</c>.
-    /// </summary>
-    private const string StaticChoicesPromptEnd =
-        """ -- "$cur")""";
+    private readonly struct BashSingleQuotedEscaper : IShellEscaper
+    {
+        public static string Quote => "'";
+        public static string SpecialCharacters => "'";
+
+        public static void WriteEscaped(TextWriter writer, char character) => writer.Write("'\\''");
+    }
 
     /// <summary>
     /// Removes duplicate candidates from <c>COMPREPLY</c> and keeps the first occurrence of each.
@@ -336,8 +369,8 @@ public class BashShellProvider : IShellProvider
             }
             else
             {
-                writer.WriteTemplateLine<DoublySingleQuotedEscaper>(
-                    $"{Trusted(StaticChoicesPromptStart)}'{staticCompletions!}'{Trusted(StaticChoicesPromptEnd)}");
+                WriteCompletionValues(staticCompletions!, writer);
+                writer.WriteLine(CompletionValuesPrompt);
             }
             writer.WriteLine("return");
             writer.Indent--;
