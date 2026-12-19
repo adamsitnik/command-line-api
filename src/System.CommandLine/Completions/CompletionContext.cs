@@ -3,6 +3,7 @@
 
 using System.CommandLine.Parsing;
 using System.Linq;
+using System.Text;
 
 namespace System.CommandLine.Completions
 {
@@ -94,20 +95,66 @@ namespace System.CommandLine.Completions
             else
             {
                 int positionValue = position!.Value;
-
-                int startIndex = positionValue > 0 ? rawInput!.LastIndexOf(' ', positionValue - 1) : -1;
-                startIndex = startIndex == -1 ? 0 : startIndex + 1;
-
-                int endIndex = rawInput!.IndexOf(' ', positionValue);
-                if (endIndex == -1)
-                {
-                    endIndex = rawInput.Length;
-                }
-
-                return rawInput.Substring(startIndex, endIndex - startIndex);
+                return GetWordAtPosition(rawInput!, positionValue).Word;
             }
 
             return "";
+        }
+
+        internal static (string Word, int WordIndex, bool WasQuoted) GetWordAtPosition(string input, int position)
+        {
+            if (position > input.Length)
+            {
+                input += ' ';
+                position = Math.Min(input.Length, position);
+            }
+
+            var word = new StringBuilder();
+            char quote = '\0';
+            int wordIndex = 0;
+            bool inWord = false;
+            bool wasQuoted = false;
+
+            for (int i = 0; i < input.Length; i++)
+            {
+                char character = input[i];
+
+                if (char.IsWhiteSpace(character) && quote == '\0')
+                {
+                    if (i >= position)
+                    {
+                        break;
+                    }
+
+                    if (inWord)
+                    {
+                        wordIndex++;
+                        inWord = false;
+                    }
+
+                    word.Clear();
+                    wasQuoted = false;
+                    continue;
+                }
+
+                inWord = true;
+
+                if (quote == '\0' && character is '\'' or '"')
+                {
+                    quote = character;
+                    wasQuoted = true;
+                }
+                else if (character == quote)
+                {
+                    quote = '\0';
+                }
+                else
+                {
+                    word.Append(character);
+                }
+            }
+
+            return (word.ToString(), inWord ? wordIndex : -1, wasQuoted);
         }
     }
 }

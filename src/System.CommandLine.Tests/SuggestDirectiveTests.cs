@@ -111,6 +111,37 @@ namespace System.CommandLine.Tests
         }
 
         [Theory]
+        [InlineData("--value 'dynamic")]
+        [InlineData("--value \"dynamic")]
+        [InlineData("--value 'dynamic s")]
+        [InlineData("--value \"dynamic s")]
+        [InlineData("--value 'dynamic'")]
+        [InlineData("--value 'dynamic s'")]
+        public async Task It_matches_dynamic_completions_for_quoted_option_values(string commandLine)
+        {
+            var option = new Option<string>("--value");
+            option.CompletionSources.Add(_ => [new CompletionItem("dynamic space")]);
+            var rootCommand = new RootCommand { option };
+            var output = new StringWriter();
+
+            await rootCommand
+                .Parse([$"[suggest:{commandLine.Length}]", commandLine])
+                .InvokeAsync(new() { Output = output }, CancellationToken.None);
+
+            output.ToString().Should().Be($"dynamic space{NewLine}");
+        }
+
+        [Fact]
+        public void It_does_not_match_an_option_value_again_after_its_arity_is_reached()
+        {
+            var option = new Option<string>("--value");
+            option.CompletionSources.Add(_ => [new CompletionItem("apple")]);
+            var rootCommand = new RootCommand { option };
+
+            rootCommand.Parse("--value a a").GetCompletions().Should().BeEmpty();
+        }
+
+        [Theory]
         [InlineData("[suggest:4] \"eat\"", new[] { "--fruit", "--help", "--vegetable", "-?", "-h", "/?", "/h" })]
         [InlineData("[suggest:6] \"eat --\"", new[] { "--fruit", "--help", "--vegetable" })]
         public async Task It_writes_suggestions_for_option_aliases_under_subcommand(string commandLine, string[] expectedCompletions)

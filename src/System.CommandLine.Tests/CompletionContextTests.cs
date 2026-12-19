@@ -223,5 +223,26 @@ namespace System.CommandLine.Tests
 
             textToMatch.Should().Be(expected);
         }
+
+        [Theory]
+        [InlineData("the-command 'some value", "some value")]
+        [InlineData("the-command \"some value\"", "some value")]
+        [InlineData("the-command \"some value\" suffix", "suffix")]
+        public void When_position_is_specified_inside_quotes_it_returns_the_current_word(
+            string commandLine,
+            string expected)
+        {
+            var command = new Command("the-command")
+            {
+                new Argument<string>("arg")
+            };
+
+            var textToMatch = command.Parse(commandLine)
+                                     .GetCompletionContext()
+                                     .As<TextCompletionContext>()
+                                     .WordToComplete;
+
+            textToMatch.Should().Be(expected);
+        }
     }
 }

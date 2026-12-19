@@ -390,9 +390,22 @@ namespace System.CommandLine
 
                     if (textCompletionContext.WordToComplete.Length > 0)
                     {
-                        var tokenToComplete = parseResult.Tokens.Last(t => t.Value == textCompletionContext.WordToComplete);
+                        var tokenToComplete = optionResult.Tokens
+                            .LastOrDefault(token => token.Position == textCompletionContext.WordIndex);
 
-                        return optionResult.Tokens.Contains(tokenToComplete);
+                        if (tokenToComplete is null)
+                        {
+                            return false;
+                        }
+
+                        if (textCompletionContext.WordToComplete.Equals(tokenToComplete.Value, StringComparison.Ordinal))
+                        {
+                            return true;
+                        }
+
+                        var tokenValue = tokenToComplete.Value.Trim('\'', '"');
+                        return textCompletionContext.IsQuotedWord &&
+                               textCompletionContext.WordToComplete.StartsWith(tokenValue, StringComparison.Ordinal);
                     }
                 }
 
