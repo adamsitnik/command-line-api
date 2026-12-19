@@ -167,7 +167,8 @@ public class BashShellProvider : IShellProvider
     /// </summary>
     /// <remarks>
     /// <list type="bullet">
-    /// <item>Outside quotes, <c>printf %q</c> quotes the candidate as one shell word.</item>
+    /// <item>Outside quotes, safe bare words stay unchanged for the next <c>[suggest]</c> request.
+    /// Other candidates are quoted as one shell word with <c>printf %q</c>.</item>
     /// <item>After an open single quote, only a single quote is special, so it is written as <c>'\''</c>.</item>
     /// <item>After an open double quote, <c>\</c>, <c>$</c>, <c>`</c>, and <c>"</c> are special, so each is escaped with a backslash.</item>
     /// </list>
@@ -175,7 +176,7 @@ public class BashShellProvider : IShellProvider
     /// <c>patsub_replacement</c> is enabled.
     /// </remarks>
     private const string QuoteCompletionPrompt =
-        """case $cur in \'*) completion=${completion//\'/"'\\''"} ;; \"*) completion=${completion//\\/"\\\\"}; completion=${completion//\$/"\\\$"}; completion=${completion//\`/"\\\`"}; completion=${completion//\"/"\\\""} ;; *) printf -v completion '%q' "$completion" ;; esac""";
+        """if [[ $cur == \'* && ${cur:1} != *\'* ]]; then completion=${completion//\'/"'\\''"}; elif [[ $cur == \"*([^\"\\]|\\?) ]]; then completion=${completion//\\/"\\\\"}; completion=${completion//\$/"\\\$"}; completion=${completion//\`/"\\\`"}; completion=${completion//\"/"\\\""}; elif [[ ! $completion =~ ^[[:alnum:]_./,:@%+=-]+$ ]]; then printf -v completion '%q' "$completion"; fi""";
 
     /// <summary>
     /// Adds the candidates that the application's <c>[suggest]</c> directive returns for dynamic completions.

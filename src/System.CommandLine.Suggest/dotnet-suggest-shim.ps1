@@ -13,7 +13,8 @@ if (Get-Command "dotnet-suggest" -errorAction SilentlyContinue)
         # Other values stay bare because the application receives the raw command line on the next completion.
         dotnet-suggest get -e $fullpath --position $cursorPosition -- "$arguments" | ForEach-Object {
             $completionText = $_
-            if ($completionText -match '[\s`$;,(){}@|&<>#''"\u2018-\u201E]|^[~\]]|^--%$|^-.*:$') {
+            if ($completionText -match '[\s`$;,(){}|&<>#''"\u2018-\u201E]|^[@~\]]|^--%$|^-.*:$' -or
+                ([Environment]::OSVersion.Platform -eq [PlatformID]::Unix -and $completionText -match '[*?\[]')) {
                 $completionText = "'" + ($completionText -replace '[''\u2018-\u201B]', '$&$&') + "'"
             }
             [System.Management.Automation.CompletionResult]::new($completionText, $_, 'ParameterValue', $_)

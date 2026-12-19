@@ -101,9 +101,11 @@ namespace System.CommandLine.Suggest.Tests
                 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
                 function dotnet-suggest {
                     if ($args[0] -eq 'list') { 'echo' }
-                    else { 'plain space'; 'plain''quote'; 'value:description'; '$([Console]::Error.Write(''EXECUTED''))'; '-leading'; "smart$([char]0x2019)quote"; '~'; '-name:' }
+                    elseif ($args[-1] -ceq 'echo *.txt nex') { 'next-value' }
+                    else { 'plain space'; 'plain''quote'; 'value:description'; '$([Console]::Error.Write(''EXECUTED''))'; '-leading'; "smart$([char]0x2019)quote"; '~'; '-name:'; '*.txt'; 'alice@example.com' }
                 }
                 {{shim}}
+                $expectedGlob = '{{(OperatingSystem.IsWindows() ? "*.txt" : "''*.txt''")}}'
                 foreach ($inputText in @('echo ', 'echo val', "echo 'val", 'echo "val')) {
                     $completion = [System.Management.Automation.CommandCompletion]::CompleteInput($inputText, $inputText.Length, $null)
                     foreach ($match in $completion.CompletionMatches) {
@@ -122,8 +124,20 @@ namespace System.CommandLine.Suggest.Tests
                             throw 'Completion text did not parse as one literal argument.'
                         }
                         # the next completion sends the raw command line to the application, which does not remove single quotes
-                        if ($match.ListItemText -cin @('value:description', '-leading') -and $match.CompletionText -cne $match.ListItemText) {
+                        if ($match.ListItemText -cin @('value:description', '-leading', 'alice@example.com') -and $match.CompletionText -cne $match.ListItemText) {
                             throw 'A bare word was quoted.'
+                        }
+                        if ($inputText -eq 'echo ' -and $match.ListItemText -ceq '*.txt') {
+                            if ($match.CompletionText -cne $expectedGlob) {
+                                throw 'Unexpected quoting for a native-command glob.'
+                            }
+                            if ($IsWindows) {
+                                $nextInput = $candidateLine + ' nex'
+                                $next = [System.Management.Automation.CommandCompletion]::CompleteInput($nextInput, $nextInput.Length, $null)
+                                if ($next.CompletionMatches.CompletionText -cne 'next-value') {
+                                    throw 'The next completion did not receive the bare wildcard.'
+                                }
+                            }
                         }
                         if ($inputText -eq 'echo ') {
                             [Console]::Out.Write($match.ListItemText)
@@ -138,7 +152,7 @@ namespace System.CommandLine.Suggest.Tests
             result.ExitCode.Should().Be(0, result.Error);
             result.Output.Split('\u001e', StringSplitOptions.RemoveEmptyEntries).Should().Equal(
                 "plain space", "plain'quote", "value:description", "$([Console]::Error.Write('EXECUTED'))",
-                "-leading", "smart\u2019quote", "~", "-name:");
+                "-leading", "smart\u2019quote", "~", "-name:", "*.txt", "alice@example.com");
             result.Error.Should().NotContain("EXECUTED");
         }
 

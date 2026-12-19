@@ -45,7 +45,7 @@ public class BashShellExecutionTests(BashTool bash) : ShellExecutionTestBase, IC
     {
         using var fixture = new CompletionExecutable();
         var candidates = ExpectedStaticCandidates(fixture.SideEffectPath)
-            .Concat(["line\r\nbreak", "tab\tvalue"])
+            .Concat(["line\r\nbreak", "tab\tvalue", "a,b"])
             .ToArray();
         var option = new Option<string>("--option");
         option.CompletionSources.Add(_ => candidates.Select(value => new CompletionItem(value)));
@@ -58,6 +58,7 @@ public class BashShellExecutionTests(BashTool bash) : ShellExecutionTestBase, IC
             COMP_LINE='completion-test-command --option '
             COMP_POINT=${#COMP_LINE}
             _completion_test_command
+            [[ " ${COMPREPLY[*]} " == *' a,b '* ]] || exit 4
             # bash inserts each reply as typed text, so it must parse as exactly one shell word
             for reply in "${COMPREPLY[@]}"; do
                 eval "inserted=($reply)"
@@ -71,12 +72,12 @@ public class BashShellExecutionTests(BashTool bash) : ShellExecutionTestBase, IC
         result.ExitCode.Should().Be(0, result.StandardError);
         result.StandardError.Should().BeEmpty();
         ParseRecords(result.StandardOutput).Should().BeEquivalentTo(
-            ExpectedStaticCandidates(fixture.SideEffectPath).Concat(["line break", "tab value"]));
+            ExpectedStaticCandidates(fixture.SideEffectPath).Concat(["line break", "tab value", "a,b"]));
         File.Exists(fixture.SideEffectPath).Should().BeFalse();
     }
 
     [BashFact]
-    public async Task Quotes_static_candidates_inside_an_open_quote()
+    public async Task Quotes_static_candidates_for_open_and_closed_quotes()
     {
         using var fixture = new CompletionExecutable();
         var option = new Option<string>("--option");
@@ -98,6 +99,15 @@ public class BashShellExecutionTests(BashTool bash) : ShellExecutionTestBase, IC
                     printf '%s\x1e' "${inserted[0]}"
                 done
             done
+            COMP_WORDS=(completion-test-command --option '"static"')
+            COMP_LINE='completion-test-command --option "static"'
+            COMP_POINT=${#COMP_LINE}
+            _completion_test_command
+            for reply in "${COMPREPLY[@]}"; do
+                eval "inserted=($reply)"
+                (( ${#inserted[@]} == 1 )) || exit 3
+                printf '%s\x1e' "${inserted[0]}"
+            done
             """.Replace("\r\n", "\n");
 
         var result = await RunShell(bash.Path, ["--noprofile", "--norc", "-c", script], fixture.DirectoryPath);
@@ -105,7 +115,8 @@ public class BashShellExecutionTests(BashTool bash) : ShellExecutionTestBase, IC
         result.ExitCode.Should().Be(0, result.StandardError);
         result.StandardError.Should().BeEmpty();
         var expected = ExpectedStaticCandidates(fixture.SideEffectPath);
-        ParseRecords(result.StandardOutput).Should().BeEquivalentTo(expected.Concat(expected));
+        ParseRecords(result.StandardOutput).Should().BeEquivalentTo(
+            expected.Concat(expected).Concat(expected.Where(value => value.StartsWith("static", StringComparison.Ordinal))));
         File.Exists(fixture.SideEffectPath).Should().BeFalse();
     }
 }

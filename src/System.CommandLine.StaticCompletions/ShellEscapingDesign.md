@@ -333,7 +333,8 @@ The Bash provider must:
 4. Join the quoted words with spaces.
 5. Quote the complete word-list representation for the generated assignment.
 6. Read `compgen` output line by line into `COMPREPLY`.
-7. Quote each `COMPREPLY` entry with `printf %q`, because Bash inserts the entry as typed text.
+7. Leave safe bare words unchanged for the next `[suggest]` request. Quote other `COMPREPLY` entries with
+   `printf %q`, because Bash inserts the entry as typed text.
    When the word being completed starts with an open quote, `%q` would insert literal backslashes inside it.
    After a single quote, write each single quote as `'\''` instead.
    After a double quote, escape `\`, `$`, `` ` ``, and `"` with a backslash instead.
@@ -404,6 +405,7 @@ The PowerShell provider must:
    that PowerShell parses as syntax in argument mode, and double each single-quote character in it.
    Also quote text that starts with `~` or `]`, the stop-parsing token `--%`, and text that starts with `-` and ends
    with `:`, which PowerShell would parse as a parameter name.
+   On Unix, also quote `*`, `?`, and `[`, because PowerShell can expand native-command arguments as globs.
    Leave other completion text as bare words.
    The application's `[suggest]` directive receives the raw command line on the next completion and does not remove
    PowerShell single quotes.

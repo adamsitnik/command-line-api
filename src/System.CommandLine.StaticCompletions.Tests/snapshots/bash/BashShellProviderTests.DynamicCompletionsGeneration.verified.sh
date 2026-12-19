@@ -9,8 +9,8 @@ _mycommand() {
     opts=''\''--name'\'''
     
     if [[ $COMP_CWORD == "1" ]]; then
-        while IFS= read -r completion; do case $cur in \'*) completion=${completion//\'/"'\\''"} ;; \"*) completion=${completion//\\/"\\\\"}; completion=${completion//\$/"\\\$"}; completion=${completion//\`/"\\\`"}; completion=${completion//\"/"\\\""} ;; *) printf -v completion '%q' "$completion" ;; esac; COMPREPLY+=("$completion"); done < <(compgen -W "$opts" -- "$cur")
-        while IFS= read -r completion; do [[ -n $completion && $completion == "$cur"* ]] && { case $cur in \'*) completion=${completion//\'/"'\\''"} ;; \"*) completion=${completion//\\/"\\\\"}; completion=${completion//\$/"\\\$"}; completion=${completion//\`/"\\\`"}; completion=${completion//\"/"\\\""} ;; *) printf -v completion '%q' "$completion" ;; esac; COMPREPLY+=("$completion"); }; done < <(${COMP_WORDS[0]} "[suggest:${COMP_POINT}]" "${COMP_LINE}" 2>/dev/null)
+        while IFS= read -r completion; do if [[ $cur == \'* && ${cur:1} != *\'* ]]; then completion=${completion//\'/"'\\''"}; elif [[ $cur == \"*([^\"\\]|\\?) ]]; then completion=${completion//\\/"\\\\"}; completion=${completion//\$/"\\\$"}; completion=${completion//\`/"\\\`"}; completion=${completion//\"/"\\\""}; elif [[ ! $completion =~ ^[[:alnum:]_./,:@%+=-]+$ ]]; then printf -v completion '%q' "$completion"; fi; COMPREPLY+=("$completion"); done < <(compgen -W "$opts" -- "$cur")
+        while IFS= read -r completion; do [[ -n $completion && $completion == "$cur"* ]] && { if [[ $cur == \'* && ${cur:1} != *\'* ]]; then completion=${completion//\'/"'\\''"}; elif [[ $cur == \"*([^\"\\]|\\?) ]]; then completion=${completion//\\/"\\\\"}; completion=${completion//\$/"\\\$"}; completion=${completion//\`/"\\\`"}; completion=${completion//\"/"\\\""}; elif [[ ! $completion =~ ^[[:alnum:]_./,:@%+=-]+$ ]]; then printf -v completion '%q' "$completion"; fi; COMPREPLY+=("$completion"); }; done < <(${COMP_WORDS[0]} "[suggest:${COMP_POINT}]" "${COMP_LINE}" 2>/dev/null)
         local -a unique_completions=()
 for completion in "${COMPREPLY[@]}"; do
     local duplicate=false
@@ -30,13 +30,13 @@ COMPREPLY=("${unique_completions[@]}")
     
     case $prev in
         --name)
-            while IFS= read -r completion; do [[ -n $completion && $completion == "$cur"* ]] && { case $cur in \'*) completion=${completion//\'/"'\\''"} ;; \"*) completion=${completion//\\/"\\\\"}; completion=${completion//\$/"\\\$"}; completion=${completion//\`/"\\\`"}; completion=${completion//\"/"\\\""} ;; *) printf -v completion '%q' "$completion" ;; esac; COMPREPLY+=("$completion"); }; done < <(${COMP_WORDS[0]} "[suggest:${COMP_POINT}]" "${COMP_LINE}" 2>/dev/null)
+            while IFS= read -r completion; do [[ -n $completion && $completion == "$cur"* ]] && { if [[ $cur == \'* && ${cur:1} != *\'* ]]; then completion=${completion//\'/"'\\''"}; elif [[ $cur == \"*([^\"\\]|\\?) ]]; then completion=${completion//\\/"\\\\"}; completion=${completion//\$/"\\\$"}; completion=${completion//\`/"\\\`"}; completion=${completion//\"/"\\\""}; elif [[ ! $completion =~ ^[[:alnum:]_./,:@%+=-]+$ ]]; then printf -v completion '%q' "$completion"; fi; COMPREPLY+=("$completion"); }; done < <(${COMP_WORDS[0]} "[suggest:${COMP_POINT}]" "${COMP_LINE}" 2>/dev/null)
             return
         ;;
     esac
     
-    while IFS= read -r completion; do case $cur in \'*) completion=${completion//\'/"'\\''"} ;; \"*) completion=${completion//\\/"\\\\"}; completion=${completion//\$/"\\\$"}; completion=${completion//\`/"\\\`"}; completion=${completion//\"/"\\\""} ;; *) printf -v completion '%q' "$completion" ;; esac; COMPREPLY+=("$completion"); done < <(compgen -W "$opts" -- "$cur")
-    while IFS= read -r completion; do [[ -n $completion && $completion == "$cur"* ]] && { case $cur in \'*) completion=${completion//\'/"'\\''"} ;; \"*) completion=${completion//\\/"\\\\"}; completion=${completion//\$/"\\\$"}; completion=${completion//\`/"\\\`"}; completion=${completion//\"/"\\\""} ;; *) printf -v completion '%q' "$completion" ;; esac; COMPREPLY+=("$completion"); }; done < <(${COMP_WORDS[0]} "[suggest:${COMP_POINT}]" "${COMP_LINE}" 2>/dev/null)
+    while IFS= read -r completion; do if [[ $cur == \'* && ${cur:1} != *\'* ]]; then completion=${completion//\'/"'\\''"}; elif [[ $cur == \"*([^\"\\]|\\?) ]]; then completion=${completion//\\/"\\\\"}; completion=${completion//\$/"\\\$"}; completion=${completion//\`/"\\\`"}; completion=${completion//\"/"\\\""}; elif [[ ! $completion =~ ^[[:alnum:]_./,:@%+=-]+$ ]]; then printf -v completion '%q' "$completion"; fi; COMPREPLY+=("$completion"); done < <(compgen -W "$opts" -- "$cur")
+    while IFS= read -r completion; do [[ -n $completion && $completion == "$cur"* ]] && { if [[ $cur == \'* && ${cur:1} != *\'* ]]; then completion=${completion//\'/"'\\''"}; elif [[ $cur == \"*([^\"\\]|\\?) ]]; then completion=${completion//\\/"\\\\"}; completion=${completion//\$/"\\\$"}; completion=${completion//\`/"\\\`"}; completion=${completion//\"/"\\\""}; elif [[ ! $completion =~ ^[[:alnum:]_./,:@%+=-]+$ ]]; then printf -v completion '%q' "$completion"; fi; COMPREPLY+=("$completion"); }; done < <(${COMP_WORDS[0]} "[suggest:${COMP_POINT}]" "${COMP_LINE}" 2>/dev/null)
     local -a unique_completions=()
 for completion in "${COMPREPLY[@]}"; do
     local duplicate=false

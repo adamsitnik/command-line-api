@@ -20,7 +20,7 @@ public class PowerShellShellExecutionTests(PowerShellTool powershell)
                 {{cursorPosition + 1}},
                 $null).CompletionMatches
             if ($literalPrefixMatches.Count -ne 1 -or
-                $literalPrefixMatches[0].CompletionText -ne '[literal') {
+                $literalPrefixMatches[0].CompletionText -cne "'[literal'") {
                 throw 'PowerShell did not treat the completion prefix as literal text.'
             }
             """);
@@ -34,11 +34,21 @@ public class PowerShellShellExecutionTests(PowerShellTool powershell)
     public async Task Quotes_candidates_that_PowerShell_parses_as_syntax()
     {
         using var fixture = new CompletionExecutable();
-        string[] values = ["~", "~/path", "]value", "--%", "-name:", "value:description"];
+        string[] values = ["~", "~/path", "]value", "--%", "-name:", "value:description", "*.txt", "file?.txt", "alice@example.com"];
         var argument = new Argument<string>("static");
         argument.CompletionSources.Add(_ => values.Select(value => new CompletionItem(value)));
 
-        var candidates = await Complete(fixture, new Command("completion-test-command") { argument });
+        var candidates = await Complete(fixture, new Command("completion-test-command") { argument }, """
+            foreach ($match in $completion.CompletionMatches) {
+                if ($match.ListItemText -cin @('*.txt', 'file?.txt') -and
+                    $match.CompletionText -cne ("'" + $match.ListItemText + "'")) {
+                    throw 'A native-command glob was not quoted.'
+                }
+                if ($match.ListItemText -ceq 'alice@example.com' -and $match.CompletionText -cne $match.ListItemText) {
+                    throw 'A bare word was quoted.'
+                }
+            }
+            """);
 
         candidates.Should().BeEquivalentTo(values);
     }

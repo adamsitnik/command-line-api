@@ -9,7 +9,7 @@ _mycommand() {
     opts=''\''--option'\'' '\''$(command)'\'' '\''$variable'\'' '\''back\slash'\'' '\''insert '\''\'\'''\'' " $ ` \'\'' '\''double"quote'\'' '\''line break'\'' '\''semi;pipe|amp&parens()brackets[]colon:glob*?'\'' '\''single'\''\'\'''\''quote'\'' '\''tab value'\'' '\''typographic‘single’quotes‚and‛more'\'' '\''value with spaces'\'' '\''`command`'\'''
     
     if [[ $COMP_CWORD == "1" ]]; then
-        while IFS= read -r completion; do case $cur in \'*) completion=${completion//\'/"'\\''"} ;; \"*) completion=${completion//\\/"\\\\"}; completion=${completion//\$/"\\\$"}; completion=${completion//\`/"\\\`"}; completion=${completion//\"/"\\\""} ;; *) printf -v completion '%q' "$completion" ;; esac; COMPREPLY+=("$completion"); done < <(compgen -W "$opts" -- "$cur")
+        while IFS= read -r completion; do if [[ $cur == \'* && ${cur:1} != *\'* ]]; then completion=${completion//\'/"'\\''"}; elif [[ $cur == \"*([^\"\\]|\\?) ]]; then completion=${completion//\\/"\\\\"}; completion=${completion//\$/"\\\$"}; completion=${completion//\`/"\\\`"}; completion=${completion//\"/"\\\""}; elif [[ ! $completion =~ ^[[:alnum:]_./,:@%+=-]+$ ]]; then printf -v completion '%q' "$completion"; fi; COMPREPLY+=("$completion"); done < <(compgen -W "$opts" -- "$cur")
         local -a unique_completions=()
 for completion in "${COMPREPLY[@]}"; do
     local duplicate=false
@@ -29,12 +29,12 @@ COMPREPLY=("${unique_completions[@]}")
     
     case $prev in
         --option)
-            while IFS= read -r completion; do case $cur in \'*) completion=${completion//\'/"'\\''"} ;; \"*) completion=${completion//\\/"\\\\"}; completion=${completion//\$/"\\\$"}; completion=${completion//\`/"\\\`"}; completion=${completion//\"/"\\\""} ;; *) printf -v completion '%q' "$completion" ;; esac; COMPREPLY+=("$completion"); done < <(compgen -W ''\''$(command)'\'' '\''$variable'\'' '\''back\slash'\'' '\''insert '\''\'\'''\'' " $ ` \'\'' '\''double"quote'\'' '\''line break'\'' '\''semi;pipe|amp&parens()brackets[]colon:glob*?'\'' '\''single'\''\'\'''\''quote'\'' '\''tab value'\'' '\''typographic‘single’quotes‚and‛more'\'' '\''value with spaces'\'' '\''`command`'\''' -- "$cur")
+            while IFS= read -r completion; do if [[ $cur == \'* && ${cur:1} != *\'* ]]; then completion=${completion//\'/"'\\''"}; elif [[ $cur == \"*([^\"\\]|\\?) ]]; then completion=${completion//\\/"\\\\"}; completion=${completion//\$/"\\\$"}; completion=${completion//\`/"\\\`"}; completion=${completion//\"/"\\\""}; elif [[ ! $completion =~ ^[[:alnum:]_./,:@%+=-]+$ ]]; then printf -v completion '%q' "$completion"; fi; COMPREPLY+=("$completion"); done < <(compgen -W ''\''$(command)'\'' '\''$variable'\'' '\''back\slash'\'' '\''insert '\''\'\'''\'' " $ ` \'\'' '\''double"quote'\'' '\''line break'\'' '\''semi;pipe|amp&parens()brackets[]colon:glob*?'\'' '\''single'\''\'\'''\''quote'\'' '\''tab value'\'' '\''typographic‘single’quotes‚and‛more'\'' '\''value with spaces'\'' '\''`command`'\''' -- "$cur")
             return
         ;;
     esac
     
-    while IFS= read -r completion; do case $cur in \'*) completion=${completion//\'/"'\\''"} ;; \"*) completion=${completion//\\/"\\\\"}; completion=${completion//\$/"\\\$"}; completion=${completion//\`/"\\\`"}; completion=${completion//\"/"\\\""} ;; *) printf -v completion '%q' "$completion" ;; esac; COMPREPLY+=("$completion"); done < <(compgen -W "$opts" -- "$cur")
+    while IFS= read -r completion; do if [[ $cur == \'* && ${cur:1} != *\'* ]]; then completion=${completion//\'/"'\\''"}; elif [[ $cur == \"*([^\"\\]|\\?) ]]; then completion=${completion//\\/"\\\\"}; completion=${completion//\$/"\\\$"}; completion=${completion//\`/"\\\`"}; completion=${completion//\"/"\\\""}; elif [[ ! $completion =~ ^[[:alnum:]_./,:@%+=-]+$ ]]; then printf -v completion '%q' "$completion"; fi; COMPREPLY+=("$completion"); done < <(compgen -W "$opts" -- "$cur")
     local -a unique_completions=()
 for completion in "${COMPREPLY[@]}"; do
     local duplicate=false
