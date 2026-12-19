@@ -415,6 +415,10 @@ The PowerShell provider must:
 Rule 5 makes typed `*`, `?`, and `[` characters literal prefix text.
 The `dotnet-suggest` PowerShell shim applies rule 6 to the values it receives.
 
+Before PowerShell 7.3, or with legacy native argument passing, PowerShell does not escape quotes inside native
+arguments. The generated completer and the `dotnet-suggest` shim escape the command text as one Windows command-line
+argument before passing it to `[suggest]`.
+
 ### Nushell
 
 The Nushell provider currently delegates completion to the application through `[suggest]`.

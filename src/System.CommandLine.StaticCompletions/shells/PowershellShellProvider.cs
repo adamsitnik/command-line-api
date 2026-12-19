@@ -286,6 +286,8 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
     /// <list type="bullet">
     /// <item><c>&amp; 'binary'</c> runs the binary with the call operator. The directive and the command text
     /// (<c>$commandAst.ToString()</c>) are passed as arguments, so the user's input is not evaluated.</item>
+    /// <item>Before PowerShell 7.3, or with legacy native argument passing, PowerShell does not escape embedded
+    /// quotes in native arguments, so the command text is escaped as one Windows command-line argument first.</item>
     /// <item><c>$cursorPosition</c> is the cursor offset that PowerShell gives the completer.</item>
     /// <item>Each output line is one candidate. Lines that start with <c>-</c> or <c>/</c> are options,
     /// which the static completions already contain, so they are removed.</item>
@@ -295,6 +297,22 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
     private static void GenerateDynamicCompletionsCall(string binaryName, IndentedTextWriter writer)
     {
         writer.WriteLine("$text = $commandAst.ToString()");
+        writer.WriteLine("if ($PSVersionTable.PSVersion -lt [version]'7.3' -or $PSNativeCommandArgumentPassing -eq 'Legacy') {");
+        writer.Indent++;
+        writer.WriteLine("""$text = $text -replace '(\\*)"', '$1$1\"'""");
+        writer.WriteLine("if ($PSVersionTable.PSVersion.Major -ge 6) {");
+        writer.Indent++;
+        writer.WriteLine("""$text = '"' + ($text -replace '\\+\z', '$&$&') + '"'""");
+        writer.Indent--;
+        writer.WriteLine("}");
+        writer.WriteLine("elseif ($text -match '\\s') {");
+        writer.Indent++;
+        writer.WriteLine("# Windows PowerShell supplies the surrounding quotes itself.");
+        writer.WriteLine("$text = $text -replace '\\\\+\\z', '$&$&'");
+        writer.Indent--;
+        writer.WriteLine("}");
+        writer.Indent--;
+        writer.WriteLine("}");
         writer.WriteLine($"$suggestResults = @(& '{binaryName}' \"[suggest:$cursorPosition]\" $text) | Where-Object {{ $_ -NotMatch \"^-|^/\" }}");
         writer.WriteLine("$dynamicCompletions = $suggestResults | Foreach-Object { [CompletionResult]::new($_, $_, [CompletionResultType]::ParameterValue, $_) }");
         writer.WriteLine("$completions += $dynamicCompletions");

@@ -25,6 +25,16 @@ Register-ArgumentCompleter -Native -CommandName 'mycommand' -ScriptBlock {
             )
             $completions += $staticCompletions
             $text = $commandAst.ToString()
+            if ($PSVersionTable.PSVersion -lt [version]'7.3' -or $PSNativeCommandArgumentPassing -eq 'Legacy') {
+                $text = $text -replace '(\\*)"', '$1$1\"'
+                if ($PSVersionTable.PSVersion.Major -ge 6) {
+                    $text = '"' + ($text -replace '\\+\z', '$&$&') + '"'
+                }
+                elseif ($text -match '\s') {
+                    # Windows PowerShell supplies the surrounding quotes itself.
+                    $text = $text -replace '\\+\z', '$&$&'
+                }
+            }
             $suggestResults = @(& 'mycommand' "[suggest:$cursorPosition]" $text) | Where-Object { $_ -NotMatch "^-|^/" }
             $dynamicCompletions = $suggestResults | Foreach-Object { [CompletionResult]::new($_, $_, [CompletionResultType]::ParameterValue, $_) }
             $completions += $dynamicCompletions
