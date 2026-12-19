@@ -8,9 +8,18 @@ if (Get-Command "dotnet-suggest" -errorAction SilentlyContinue)
         param($wordToComplete, $commandAst, $cursorPosition)
         $fullpath = (Get-Command $commandAst.CommandElements[0]).Source
 
-        $arguments = $commandAst.Extent.ToString().Replace('"', '\"')
+        $arguments = $commandAst.Extent.ToString()
+        if ($PSVersionTable.PSVersion -lt [version]'7.3' -or $PSNativeCommandArgumentPassing -eq 'Legacy') {
+            $arguments = $arguments -replace '(\\*)"', '$1$1\"'
+            if ($PSVersionTable.PSVersion.Major -ge 6) {
+                $arguments = '"' + ($arguments -replace '\\+\z', '$&$&') + '"'
+            }
+            elseif ($arguments -match '\s') {
+                # Windows PowerShell supplies the surrounding quotes itself.
+                $arguments = $arguments -replace '\\+\z', '$&$&'
+            }
+        }
         # Quote values that are not safe as bare words, including typographic quotes PowerShell treats as delimiters.
-        # Other values stay bare because the application receives the raw command line on the next completion.
         dotnet-suggest get -e $fullpath --position $cursorPosition -- "$arguments" | ForEach-Object {
             $completionText = $_
             if ($completionText -match '[\s`$;,(){}|&<>#''"\u2018-\u201E]|^[@~\]]|^--%$|^-.*:$' -or
