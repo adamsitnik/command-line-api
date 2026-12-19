@@ -288,7 +288,7 @@ namespace System.CommandLine.Suggest
 
             var suggestDirective = $"[suggest:{position}]";
 
-            return $"{suggestDirective} \"{commandLine.Escape()}\"";
+            return $"{suggestDirective} {commandLine.QuoteArgument()}";
         }
     }
 }

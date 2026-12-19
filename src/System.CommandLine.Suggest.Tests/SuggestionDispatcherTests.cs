@@ -79,6 +79,18 @@ namespace System.CommandLine.Suggest.Tests
         }
 
         [Theory]
+        [InlineData("""--path "C:\some directory\\" --value dyn""", "\"--path \\\"C:\\some directory\\\\\\\\\\\" --value dyn\"")]
+        [InlineData(@"--path C:\some-directory\", "\"--path C:\\some-directory\\\\\"")]
+        public void FormatSuggestionArguments_preserves_backslashes_before_quotes(string line, string encodedArgument)
+        {
+            var dispatcher = new SuggestionDispatcher(new TestSuggestionRegistration(CurrentExeRegistrationPair()));
+            var parseResult = dispatcher.RootCommand.Parse(["get", "-e", CurrentExeFullPath(), "--", $"{_currentExeName} {line}"]);
+
+            SuggestionDispatcher.FormatSuggestionArguments(parseResult, _currentExeName.Length + 1 + line.Length, CurrentExeFullPath())
+                .Should().Be($"[suggest:{line.Length}] {encodedArgument}");
+        }
+
+        [Theory]
         [InlineData("dotnet-abcdef.exe --dry", 23, "[suggest:5] \"--dry\"")]
         [InlineData("dotnet abcdef --dry", 19, "[suggest:5] \"--dry\"")]
         [InlineData("dotnet     abcdef --dry", 23, "[suggest:5] \"--dry\"")]
