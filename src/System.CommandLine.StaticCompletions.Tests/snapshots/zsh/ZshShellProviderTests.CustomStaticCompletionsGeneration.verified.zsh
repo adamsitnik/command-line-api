@@ -14,11 +14,11 @@ _my-app() {
     fi
 
     local context curcontext="$curcontext" state state_descr line
+    local original_args="${(j: :)words[1,CURRENT]}"
     _arguments "${_arguments_options[@]}" : \
         '--static=[]: :('\''1'\'' '\''2'\'' '\''3'\'')' \
         ':--dynamic:('\''4'\'' '\''5'\'' '\''6'\'')' \
         && ret=0
-        local original_args="my-app ${line[@]}"
 }
 
 (( $+functions[_my-app_commands] )) ||

@@ -43,12 +43,54 @@ public class ZshShellExecutionTests(ZshTool zsh, ExpectTool expect)
         File.Exists(fixture.SideEffectPath).Should().BeFalse();
     }
 
+    [ZshExpectFact]
+    public Task Preserves_undescribed_static_option_candidates() =>
+        PreservesStaticOptionCandidates(value => new CompletionItem(value));
+
+    [ZshExpectFact]
+    public Task Preserves_described_static_option_candidates() =>
+        PreservesStaticOptionCandidates(value => new CompletionItem(value, documentation: "description: with colon"));
+
+    private async Task PreservesStaticOptionCandidates(Func<string, CompletionItem> createItem)
+    {
+        using var fixture = new CompletionExecutable();
+        string[] values = [$"$(touch {fixture.SideEffectPath})", "key:value", @"back\:slash", @"back\slash", @"trailing\", "it's", @"x'\:y"];
+        var option = new Option<string>("--option");
+        option.CompletionSources.Add(_ => values.Select(createItem));
+        var command = new Command("completion-test-command") { option };
+
+        var (candidates, _) = await Complete(
+            fixture, new ZshShellProvider().GenerateCompletions(command), "completion-test-command --option ");
+
+        candidates.Should().BeEquivalentTo(values);
+        File.Exists(fixture.SideEffectPath).Should().BeFalse();
+    }
+
+    [ZshExpectFact]
+    public async Task Passes_options_to_dynamic_completions()
+    {
+        using var fixture = new CompletionExecutable();
+        var command = new Command("completion-test-command")
+        {
+            new Option<bool>("--flag"),
+            new Option<string>("--dynamic") { IsDynamic = true }
+        };
+
+        var (candidates, originalArgs) = await Complete(
+            fixture, new ZshShellProvider().GenerateCompletions(command), "completion-test-command --flag --dynamic ");
+
+        candidates.Should().BeEquivalentTo(ExpectedDynamicCandidates(fixture.SideEffectPath));
+        originalArgs.Should().Be("completion-test-command --flag --dynamic ");
+    }
+
     /// <summary>
-    /// Sources <paramref name="generatedScript"/> in an interactive zsh, presses Tab after the command name, and returns
-    /// the values that the completion system passes to <c>compadd</c> after its <c>-</c> or <c>--</c> separator,
+    /// Sources <paramref name="generatedScript"/> in an interactive zsh, types <paramref name="input"/>, presses Tab, and returns
+    /// the values that the completion system passes to <c>compadd</c> after its <c>-</c> or <c>--</c> separator
+    /// (expanding array names when <c>-a</c> is given),
     /// together with <c>$original_args</c> at that point.
     /// </summary>
-    private async Task<(string[] Candidates, string OriginalArgs)> Complete(CompletionExecutable fixture, string generatedScript)
+    private async Task<(string[] Candidates, string OriginalArgs)> Complete(
+        CompletionExecutable fixture, string generatedScript, string input = "completion-test-command ")
     {
         var generatedScriptPath = fixture.WriteFile("completion.zsh", generatedScript);
         var capturedCompletionsPath = Path.Combine(fixture.DirectoryPath, "zsh-completions");
@@ -66,10 +108,10 @@ public class ZshShellExecutionTests(ZshTool zsh, ExpectTool expect)
             send -- {source {{{generatedScriptPath}}}}
             send "\r"
             expect "\035"
-            send -- {compadd() { local i; for (( i = 1; i <= $#; i++ )); do if [[ ${argv[i]} == (-|--) ]]; then print -rn -- "$original_args" > {{{capturedArgsPath}}}; printf '%s\x1e' "${(@)argv[i+1,-1]}" > {{{capturedCompletionsPath}}}; return 0; fi; done; return 1; }}
+            send -- {compadd() { local i n arrays=0; for (( i = 1; i <= $#; i++ )); do [[ ${argv[i]} == -a ]] && arrays=1; if [[ ${argv[i]} == (-|--) ]]; then print -rn -- "$original_args" > {{{capturedArgsPath}}}; if (( arrays )); then for n in "${(@)argv[i+1,-1]}"; do printf '%s\x1e' "${(@P)n}"; done > {{{capturedCompletionsPath}}}; else printf '%s\x1e' "${(@)argv[i+1,-1]}" > {{{capturedCompletionsPath}}}; fi; return 0; fi; done; return 1; }}
             send "\r"
             expect "\035"
-            send -- {completion-test-command }
+            send -- {{{{input}}}}
             send "\t"
             for {set attempt 0} {$attempt < 100} {incr attempt} {
                 if {[file exists {{{capturedCompletionsPath}}}]} {

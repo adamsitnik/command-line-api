@@ -101,7 +101,7 @@ namespace System.CommandLine.Suggest.Tests
                 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
                 function dotnet-suggest {
                     if ($args[0] -eq 'list') { 'echo' }
-                    else { 'plain space'; 'plain''quote'; 'value:description'; '$([Console]::Error.Write(''EXECUTED''))'; '-leading'; "smart$([char]0x2019)quote" }
+                    else { 'plain space'; 'plain''quote'; 'value:description'; '$([Console]::Error.Write(''EXECUTED''))'; '-leading'; "smart$([char]0x2019)quote"; '~'; '-name:' }
                 }
                 {{shim}}
                 foreach ($inputText in @('echo ', 'echo val', "echo 'val", 'echo "val')) {
@@ -138,7 +138,7 @@ namespace System.CommandLine.Suggest.Tests
             result.ExitCode.Should().Be(0, result.Error);
             result.Output.Split('\u001e', StringSplitOptions.RemoveEmptyEntries).Should().Equal(
                 "plain space", "plain'quote", "value:description", "$([Console]::Error.Write('EXECUTED'))",
-                "-leading", "smart\u2019quote");
+                "-leading", "smart\u2019quote", "~", "-name:");
             result.Error.Should().NotContain("EXECUTED");
         }
 

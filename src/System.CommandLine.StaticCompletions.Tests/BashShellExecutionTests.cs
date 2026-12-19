@@ -74,4 +74,38 @@ public class BashShellExecutionTests(BashTool bash) : ShellExecutionTestBase, IC
             ExpectedStaticCandidates(fixture.SideEffectPath).Concat(["line break", "tab value"]));
         File.Exists(fixture.SideEffectPath).Should().BeFalse();
     }
+
+    [BashFact]
+    public async Task Quotes_static_candidates_inside_an_open_quote()
+    {
+        using var fixture = new CompletionExecutable();
+        var option = new Option<string>("--option");
+        option.CompletionSources.Add(_ => ExpectedStaticCandidates(fixture.SideEffectPath).Select(value => new CompletionItem(value)));
+        var generatedScript = new BashShellProvider().GenerateCompletions(
+            new Command("completion-test-command") { option });
+        var script = $$"""
+            {{generatedScript}}
+            for quote in "'" '"'; do
+                COMP_WORDS=(completion-test-command --option "$quote")
+                COMP_CWORD=2
+                COMP_LINE="completion-test-command --option $quote"
+                COMP_POINT=${#COMP_LINE}
+                _completion_test_command
+                # bash inserts each reply after the open quote, so the quoted reply must parse as exactly one shell word
+                for reply in "${COMPREPLY[@]}"; do
+                    eval "inserted=($quote$reply$quote)"
+                    (( ${#inserted[@]} == 1 )) || exit 3
+                    printf '%s\x1e' "${inserted[0]}"
+                done
+            done
+            """.Replace("\r\n", "\n");
+
+        var result = await RunShell(bash.Path, ["--noprofile", "--norc", "-c", script], fixture.DirectoryPath);
+
+        result.ExitCode.Should().Be(0, result.StandardError);
+        result.StandardError.Should().BeEmpty();
+        var expected = ExpectedStaticCandidates(fixture.SideEffectPath);
+        ParseRecords(result.StandardOutput).Should().BeEquivalentTo(expected.Concat(expected));
+        File.Exists(fixture.SideEffectPath).Should().BeFalse();
+    }
 }

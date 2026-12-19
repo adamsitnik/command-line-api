@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.CommandLine.Completions;
 using System.CommandLine.StaticCompletions.Shells;
 
 namespace System.CommandLine.StaticCompletions.Tests;
@@ -12,7 +13,43 @@ public class PowerShellShellExecutionTests(PowerShellTool powershell)
     public async Task Preserves_candidates_and_treats_wildcard_prefixes_literally()
     {
         using var fixture = new CompletionExecutable();
-        var generatedScript = new PowerShellShellProvider().GenerateCompletions(CreateCommand(fixture.SideEffectPath));
+        var cursorPosition = "completion-test-command ".Length;
+        var candidates = await Complete(fixture, CreateCommand(fixture.SideEffectPath), $$"""
+            $literalPrefixMatches = [System.Management.Automation.CommandCompletion]::CompleteInput(
+                'completion-test-command [',
+                {{cursorPosition + 1}},
+                $null).CompletionMatches
+            if ($literalPrefixMatches.Count -ne 1 -or
+                $literalPrefixMatches[0].CompletionText -ne '[literal') {
+                throw 'PowerShell did not treat the completion prefix as literal text.'
+            }
+            """);
+
+        candidates.Should().BeEquivalentTo(
+            ExpectedStaticCandidates(fixture.SideEffectPath).Concat(ExpectedDynamicCandidates(fixture.SideEffectPath)));
+        File.Exists(fixture.SideEffectPath).Should().BeFalse();
+    }
+
+    [PowerShellFact]
+    public async Task Quotes_candidates_that_PowerShell_parses_as_syntax()
+    {
+        using var fixture = new CompletionExecutable();
+        string[] values = ["~", "~/path", "]value", "--%", "-name:", "value:description"];
+        var argument = new Argument<string>("static");
+        argument.CompletionSources.Add(_ => values.Select(value => new CompletionItem(value)));
+
+        var candidates = await Complete(fixture, new Command("completion-test-command") { argument });
+
+        candidates.Should().BeEquivalentTo(values);
+    }
+
+    /// <summary>
+    /// Completes <c>completion-test-command </c> with the generated script, checks that each completion text parses as
+    /// one literal argument, and returns the argument values. <paramref name="additionalScript"/> runs afterwards.
+    /// </summary>
+    private async Task<string[]> Complete(CompletionExecutable fixture, Command command, string additionalScript = "")
+    {
+        var generatedScript = new PowerShellShellProvider().GenerateCompletions(command);
         var cursorPosition = "completion-test-command ".Length;
         var script = $$"""
             {{generatedScript}}
@@ -33,14 +70,7 @@ public class PowerShellShellExecutionTests(PowerShellTool powershell)
                 [Console]::Out.Write($command.CommandElements[1].Value)
                 [Console]::Out.Write([char]0x1e)
             }
-            $literalPrefixMatches = [System.Management.Automation.CommandCompletion]::CompleteInput(
-                'completion-test-command [',
-                {{cursorPosition + 1}},
-                $null).CompletionMatches
-            if ($literalPrefixMatches.Count -ne 1 -or
-                $literalPrefixMatches[0].CompletionText -ne '[literal') {
-                throw 'PowerShell did not treat the completion prefix as literal text.'
-            }
+            {{additionalScript}}
             """;
 
         var result = await RunShell(
@@ -49,8 +79,6 @@ public class PowerShellShellExecutionTests(PowerShellTool powershell)
             fixture.DirectoryPath);
 
         result.ExitCode.Should().Be(0, result.StandardError);
-        ParseRecords(result.StandardOutput).Should().BeEquivalentTo(
-            ExpectedStaticCandidates(fixture.SideEffectPath).Concat(ExpectedDynamicCandidates(fixture.SideEffectPath)));
-        File.Exists(fixture.SideEffectPath).Should().BeFalse();
+        return ParseRecords(result.StandardOutput);
     }
 }

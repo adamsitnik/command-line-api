@@ -116,8 +116,10 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
     /// A PowerShell regular expression literal that matches values that are not safe as bare words in argument mode:
     /// whitespace, quotes (including typographic quotes U+2018 to U+201E), and the characters that start variables,
     /// subexpressions, script blocks, splatting, array literals, statements, pipelines, redirections, and comments.
+    /// It also matches a leading <c>~</c> (home directory expansion) or <c>]</c>, the stop-parsing token <c>--%</c>,
+    /// and <c>-name:</c>, which PowerShell parses as a parameter that takes the next argument.
     /// </summary>
-    private const string PowerShellQuotingPattern = """'[\s`$;,(){}@|&<>#''"\u2018-\u201E]'""";
+    private const string PowerShellQuotingPattern = """'[\s`$;,(){}@|&<>#''"\u2018-\u201E]|^[~\]]|^--%$|^-.*:$'""";
 
     /// <summary>
     /// A PowerShell regular expression literal that matches the single-quote characters, which are doubled inside a

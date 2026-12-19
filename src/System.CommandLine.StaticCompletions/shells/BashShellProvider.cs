@@ -163,6 +163,21 @@ public class BashShellProvider : IShellProvider
     }
 
     /// <summary>
+    /// Quotes <c>$completion</c> for insertion as typed text after the word being completed, <c>$cur</c>.
+    /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    /// <item>Outside quotes, <c>printf %q</c> quotes the candidate as one shell word.</item>
+    /// <item>After an open single quote, only a single quote is special, so it is written as <c>'\''</c>.</item>
+    /// <item>After an open double quote, <c>\</c>, <c>$</c>, <c>`</c>, and <c>"</c> are special, so each is escaped with a backslash.</item>
+    /// </list>
+    /// The replacement strings are double-quoted, so bash treats them literally whether or not
+    /// <c>patsub_replacement</c> is enabled.
+    /// </remarks>
+    private const string QuoteCompletionPrompt =
+        """case $cur in \'*) completion=${completion//\'/"'\\''"} ;; \"*) completion=${completion//\\/"\\\\"}; completion=${completion//\$/"\\\$"}; completion=${completion//\`/"\\\`"}; completion=${completion//\"/"\\\""} ;; *) printf -v completion '%q' "$completion" ;; esac""";
+
+    /// <summary>
     /// Adds the candidates that the application's <c>[suggest]</c> directive returns for dynamic completions.
     /// </summary>
     /// <remarks>
@@ -172,12 +187,13 @@ public class BashShellProvider : IShellProvider
     /// <item>Each output line is one candidate. <c>IFS= read -r</c> keeps spaces and backslashes, and the
     /// <c>while</c> loop adds candidates to <c>COMPREPLY</c> as data, never through word splitting or <c>eval</c>.</item>
     /// <item>Only non-empty candidates that start with <c>$cur</c> are kept, because bash does not filter <c>COMPREPLY</c> itself.</item>
-    /// <item>Bash inserts <c>COMPREPLY</c> entries as typed text, so <c>printf %q</c> quotes each candidate as one shell word.</item>
+    /// <item>Bash inserts <c>COMPREPLY</c> entries as typed text, so each candidate is quoted as one shell word
+    /// (see <see cref="QuoteCompletionPrompt"/>).</item>
     /// <item><c>2&gt;/dev/null</c> keeps application errors out of the terminal while the user types.</item>
     /// </list>
     /// </remarks>
     private const string DynamicChoicesPrompt =
-        """while IFS= read -r completion; do [[ -n $completion && $completion == "$cur"* ]] && printf -v completion '%q' "$completion" && COMPREPLY+=("$completion"); done < <(${COMP_WORDS[0]} "[suggest:${COMP_POINT}]" "${COMP_LINE}" 2>/dev/null)""";
+        $$"""while IFS= read -r completion; do [[ -n $completion && $completion == "$cur"* ]] && { {{QuoteCompletionPrompt}}; COMPREPLY+=("$completion"); }; done < <(${COMP_WORDS[0]} "[suggest:${COMP_POINT}]" "${COMP_LINE}" 2>/dev/null)""";
 
     /// <summary>
     /// Adds the static words in <c>$opts</c> (subcommands, options, and static argument values) that start with <c>$cur</c>.
@@ -185,17 +201,18 @@ public class BashShellProvider : IShellProvider
     /// <remarks>
     /// <c>compgen -W</c> parses <c>$opts</c> as shell words, so each word in <c>$opts</c> is encoded separately
     /// (see <see cref="DoublySingleQuotedEscaper"/>). <c>compgen</c> prints one match per line, and the <c>read</c> loop adds
-    /// each line to <c>COMPREPLY</c> quoted with <c>printf %q</c>, so a match that contains spaces is inserted as one word.
+    /// each line to <c>COMPREPLY</c> quoted by <see cref="QuoteCompletionPrompt"/>, so a match that contains spaces is
+    /// inserted as one word.
     /// </remarks>
     private const string OptsChoicesPrompt =
-        """while IFS= read -r completion; do printf -v completion '%q' "$completion"; COMPREPLY+=("$completion"); done < <(compgen -W "$opts" -- "$cur")""";
+        $$"""while IFS= read -r completion; do {{QuoteCompletionPrompt}}; COMPREPLY+=("$completion"); done < <(compgen -W "$opts" -- "$cur")""";
 
     /// <summary>
     /// The text before the word list of an option-value completion. It works like <see cref="OptsChoicesPrompt"/>,
     /// but the option's static values are written inline instead of read from <c>$opts</c>.
     /// </summary>
     private const string StaticChoicesPromptStart =
-        """while IFS= read -r completion; do printf -v completion '%q' "$completion"; COMPREPLY+=("$completion"); done < <(compgen -W """;
+        $$"""while IFS= read -r completion; do {{QuoteCompletionPrompt}}; COMPREPLY+=("$completion"); done < <(compgen -W """;
 
     /// <summary>
     /// The text after the word list of an option-value completion: it keeps only the values that start with <c>$cur</c>.

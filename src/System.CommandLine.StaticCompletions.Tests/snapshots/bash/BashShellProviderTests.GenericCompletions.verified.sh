@@ -9,7 +9,7 @@ _mycommand() {
     opts=''
     
     if [[ $COMP_CWORD == "1" ]]; then
-        while IFS= read -r completion; do printf -v completion '%q' "$completion"; COMPREPLY+=("$completion"); done < <(compgen -W "$opts" -- "$cur")
+        while IFS= read -r completion; do case $cur in \'*) completion=${completion//\'/"'\\''"} ;; \"*) completion=${completion//\\/"\\\\"}; completion=${completion//\$/"\\\$"}; completion=${completion//\`/"\\\`"}; completion=${completion//\"/"\\\""} ;; *) printf -v completion '%q' "$completion" ;; esac; COMPREPLY+=("$completion"); done < <(compgen -W "$opts" -- "$cur")
         local -a unique_completions=()
 for completion in "${COMPREPLY[@]}"; do
     local duplicate=false
@@ -27,7 +27,7 @@ COMPREPLY=("${unique_completions[@]}")
         return
     fi
     
-    while IFS= read -r completion; do printf -v completion '%q' "$completion"; COMPREPLY+=("$completion"); done < <(compgen -W "$opts" -- "$cur")
+    while IFS= read -r completion; do case $cur in \'*) completion=${completion//\'/"'\\''"} ;; \"*) completion=${completion//\\/"\\\\"}; completion=${completion//\$/"\\\$"}; completion=${completion//\`/"\\\`"}; completion=${completion//\"/"\\\""} ;; *) printf -v completion '%q' "$completion" ;; esac; COMPREPLY+=("$completion"); done < <(compgen -W "$opts" -- "$cur")
     local -a unique_completions=()
 for completion in "${COMPREPLY[@]}"; do
     local duplicate=false

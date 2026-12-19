@@ -44,7 +44,7 @@ Register-ArgumentCompleter -Native -CommandName 'mycommand' -ScriptBlock {
     $escapedWordToComplete = [WildcardPattern]::Escape($wordToComplete)
     $completions | Where-Object -FilterScript { $_.CompletionText -like "$escapedWordToComplete*" } | Sort-Object -Property ListItemText | ForEach-Object {
         $completionText = $_.CompletionText
-        if ($_.ResultType -eq [CompletionResultType]::ParameterValue -and $completionText -match '[\s`$;,(){}@|&<>#''"\u2018-\u201E]') {
+        if ($_.ResultType -eq [CompletionResultType]::ParameterValue -and $completionText -match '[\s`$;,(){}@|&<>#''"\u2018-\u201E]|^[~\]]|^--%$|^-.*:$') {
             $completionText = "'" + ($completionText -replace '[''\u2018-\u201B]', '$&$&') + "'"
         }
         [CompletionResult]::new($completionText, $_.ListItemText, $_.ResultType, $_.ToolTip)

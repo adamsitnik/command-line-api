@@ -113,6 +113,7 @@ Unchanged members are omitted, and unchanged containing types are shown as conte
 -        internal static string? GenerateOptionHandler(Option option);
 +        private static void WriteState(IndentedTextWriter writer);
 +        private static void WriteOptionHandlers(Command command, IndentedTextWriter writer);
++        private const string QuoteCompletionPrompt = ...;
 +        private const string DynamicChoicesPrompt = ...;
 +        private const string OptsChoicesPrompt = ...;
 +        private const string StaticChoicesPromptStart = ...;
@@ -195,6 +196,13 @@ Unchanged members are omitted, and unchanged containing types are shown as conte
 +        }
 +
 +        private readonly struct ZshDescribedValueEscaper : IShellEscaper
++        {
++            public static string Quote { get; }
++            public static string SpecialCharacters { get; }
++            public static void WriteEscaped(TextWriter writer, char character);
++        }
++
++        private readonly struct ZshPlainValueEscaper : IShellEscaper
 +        {
 +            public static string Quote { get; }
 +            public static string SpecialCharacters { get; }
@@ -326,13 +334,16 @@ The Bash provider must:
 5. Quote the complete word-list representation for the generated assignment.
 6. Read `compgen` output line by line into `COMPREPLY`.
 7. Quote each `COMPREPLY` entry with `printf %q`, because Bash inserts the entry as typed text.
+   When the word being completed starts with an open quote, `%q` would insert literal backslashes inside it.
+   After a single quote, write each single quote as `'\''` instead.
+   After a double quote, escape `\`, `$`, `` ` ``, and `"` with a backslash instead.
 
 The provider must not use unquoted command substitution to construct `COMPREPLY`.
 That operation splits candidates that contain spaces.
 
 Dynamic completion output must use an equivalent record-preserving path.
 It must not become unquoted input to a second shell evaluation.
-It skips empty records and quotes each kept candidate with `printf %q`.
+It skips empty records and quotes each kept candidate as in rule 7.
 
 ### Zsh
 
@@ -348,15 +359,19 @@ The Zsh provider must:
 5. Encode descriptions separately for their nested double-quoted context.
 6. Escape description backslashes before quotes and other description metacharacters.
 7. Use the plain `:(value ...)` form when no value has a description or a label that differs from its insertion text.
-8. In the described `:((value\:"description" ...))` form, escape a value backslash as `\\` and a value colon as `\\:`.
-   `_arguments` removes one backslash before each colon in the action, and `_describe` then reads `\\` and `\:` as a
-   literal backslash and colon.
+   `_arguments` ends an option's action at the first colon that is not part of a backslash pair, and then removes each
+   backslash that directly precedes a colon. So escape a value colon as `\:`, and write a value backslash as `\\`
+   outside the inner single quotes.
+8. In the described `:((value\:"description" ...))` form, `_describe` then splits each evaluated entry at the first
+   unescaped colon and removes backslash escapes from the value. So the evaluated value must contain `\\` for a
+   backslash and `\:` for a colon: write a value backslash as `\\\\` and a value colon as `\\` followed by `\:`, with
+   the backslashes outside the inner single quotes.
 
 This design keeps pipes, control operators, globs, tildes, variables, and substitutions literal.
 
 Dynamic completion output is passed to `compadd --` as an array of literal values.
 It is not passed to `_describe`, which would parse colons in the values.
-The generated script assigns `original_args` after the root `_arguments` call and before any `case $state` block reads it.
+The generated script assigns `original_args` from `$words` at the start of the root completion function, before any `_arguments` call or subcommand dispatch changes `$words`, so it keeps options and their values.
 
 ### Fish
 
@@ -387,6 +402,8 @@ The PowerShell provider must:
 5. Escape `$wordToComplete` with `WildcardPattern.Escape` before using `-like`.
 6. After filtering, single-quote a `ParameterValue` completion text that contains whitespace, a quote, or a character
    that PowerShell parses as syntax in argument mode, and double each single-quote character in it.
+   Also quote text that starts with `~` or `]`, the stop-parsing token `--%`, and text that starts with `-` and ends
+   with `:`, which PowerShell would parse as a parameter name.
    Leave other completion text as bare words.
    The application's `[suggest]` directive receives the raw command line on the next completion and does not remove
    PowerShell single quotes.
