@@ -344,7 +344,7 @@ That operation splits candidates that contain spaces.
 
 Dynamic completion output must use an equivalent record-preserving path.
 It must not become unquoted input to a second shell evaluation.
-It skips empty records and quotes each kept candidate as in rule 7.
+It dequotes the current word for prefix matching, skips empty records, and quotes each kept candidate as in rule 7.
 
 ### Zsh
 

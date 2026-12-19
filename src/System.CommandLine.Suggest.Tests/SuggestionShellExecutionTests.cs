@@ -26,7 +26,7 @@ namespace System.CommandLine.Suggest.Tests
             var script = $$"""
                 dotnet-suggest() {
                     if [[ $1 == get ]]; then
-                        printf '%s\n' 'plain space' "plain'quote" 'plain\backslash' 'plain[bracket]' '$(printf EXECUTED >&2)' '-leading'
+                        printf '%s\n' 'plain space' "plain'quote" 'plain\backslash' 'plain[bracket]' '$(printf EXECUTED >&2)' '-leading' 'a,b'
                     else
                         printf '%s\n' echo
                     fi
@@ -38,8 +38,12 @@ namespace System.CommandLine.Suggest.Tests
                 COMP_POINT=${#COMP_LINE}
                 _dotnet_bash_complete
                 expected=()
-                for value in 'plain space' "plain'quote" 'plain\backslash' 'plain[bracket]' '$(printf EXECUTED >&2)' '-leading'; do
-                    printf -v escaped '%q' "$value"
+                for value in 'plain space' "plain'quote" 'plain\backslash' 'plain[bracket]' '$(printf EXECUTED >&2)' '-leading' 'a,b'; do
+                    if [[ ! $value =~ ^[[:alnum:]_./,:@%+=-]+$ ]]; then
+                        printf -v escaped '%q' "$value"
+                    else
+                        escaped=$value
+                    fi
                     expected+=("$escaped")
                 done
                 [[ ${#COMPREPLY[@]} == ${#expected[@]} ]] || exit 1
@@ -50,6 +54,9 @@ namespace System.CommandLine.Suggest.Tests
                 _dotnet_bash_complete
                 printf -v escaped '%q' 'plain[bracket]'
                 [[ ${#COMPREPLY[@]} == 1 && ${COMPREPLY[0]} == "$escaped" ]] || exit 3
+                COMP_WORDS=(echo "'plain[")
+                _dotnet_bash_complete
+                [[ ${#COMPREPLY[@]} == 1 && ${COMPREPLY[0]} == 'plain[bracket]' ]] || exit 4
                 printf OK
                 """;
 

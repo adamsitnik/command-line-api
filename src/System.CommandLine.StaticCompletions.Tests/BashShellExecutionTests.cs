@@ -41,6 +41,41 @@ public class BashShellExecutionTests(BashTool bash) : ShellExecutionTestBase, IC
     }
 
     [BashFact]
+    public async Task Preserves_dynamic_candidates_with_open_quoted_prefixes()
+    {
+        using var fixture = new CompletionExecutable();
+        var command = new Command("completion-test-command")
+        {
+            new Argument<string>("dynamic") { IsDynamic = true }
+        };
+        var generatedScript = new BashShellProvider().GenerateCompletions(command);
+        var script = $$"""
+            {{generatedScript}}
+            for quote in "'" '"'; do
+                COMP_WORDS=(completion-test-command "${quote}dyn")
+                COMP_CWORD=1
+                COMP_LINE="completion-test-command ${quote}dyn"
+                COMP_POINT=${#COMP_LINE}
+                _completion_test_command
+                for reply in "${COMPREPLY[@]}"; do
+                    eval "inserted=($quote$reply$quote)"
+                    (( ${#inserted[@]} == 1 )) || exit 3
+                    printf '%s\x1e' "${inserted[0]}"
+                done
+            done
+            """.Replace("\r\n", "\n");
+
+        var result = await RunShell(bash.Path, ["--noprofile", "--norc", "-c", script], fixture.DirectoryPath);
+
+        result.ExitCode.Should().Be(0, result.StandardError);
+        result.StandardError.Should().BeEmpty();
+        var expected = ExpectedDynamicCandidates(fixture.SideEffectPath)
+            .Where(value => value.StartsWith("dynamic", StringComparison.Ordinal));
+        ParseRecords(result.StandardOutput).Should().BeEquivalentTo(expected.Concat(expected));
+        File.Exists(fixture.SideEffectPath).Should().BeFalse();
+    }
+
+    [BashFact]
     public async Task Preserves_static_option_candidates_without_evaluation()
     {
         using var fixture = new CompletionExecutable();

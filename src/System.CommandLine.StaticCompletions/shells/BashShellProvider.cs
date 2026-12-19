@@ -160,10 +160,51 @@ public class BashShellProvider : IShellProvider
         writer.WriteLine("""cur="${COMP_WORDS[COMP_CWORD]}" """);
         writer.WriteLine("""prev="${COMP_WORDS[COMP_CWORD-1]}" """);
         writer.WriteLine("COMPREPLY=()");
+        // Dequote the current word for dynamic prefix matching and retain its quote state for insertion.
+        writer.WriteLine("local quote='' escaped=false completion_prefix='' char next index");
+        writer.WriteLine("for ((index = 0; index < ${#cur}; index++)); do");
+        writer.Indent++;
+        writer.WriteLine("char=\"${cur:index:1}\"");
+        writer.WriteLine("if [[ $quote == \"'\" ]]; then");
+        writer.Indent++;
+        writer.WriteLine("if [[ $char == \"'\" ]]; then quote=''; else completion_prefix+=\"$char\"; fi");
+        writer.WriteLine("continue");
+        writer.Indent--;
+        writer.WriteLine("fi");
+        writer.WriteLine("if [[ $escaped == true ]]; then");
+        writer.Indent++;
+        writer.WriteLine("completion_prefix+=\"$char\"");
+        writer.WriteLine("escaped=false");
+        writer.WriteLine("continue");
+        writer.Indent--;
+        writer.WriteLine("fi");
+        writer.WriteLine("if [[ $quote == '\"' ]]; then");
+        writer.Indent++;
+        writer.WriteLine("if [[ $char == '\"' ]]; then quote=''; continue; fi");
+        writer.WriteLine("if [[ $char == '\\' && $((index + 1)) -lt ${#cur} ]]; then");
+        writer.Indent++;
+        writer.WriteLine("next=\"${cur:index+1:1}\"");
+        writer.WriteLine("case $next in '\"'|\\\\|'$'|'`') escaped=true; continue;; esac");
+        writer.Indent--;
+        writer.WriteLine("fi");
+        writer.WriteLine("completion_prefix+=\"$char\"");
+        writer.WriteLine("continue");
+        writer.Indent--;
+        writer.WriteLine("fi");
+        writer.WriteLine("if [[ $char == '\\' ]]; then escaped=true; continue; fi");
+        writer.WriteLine("case $char in");
+        writer.Indent++;
+        writer.WriteLine("\"'\"|'\"') quote=$char;;");
+        writer.WriteLine("*) completion_prefix+=\"$char\";;");
+        writer.Indent--;
+        writer.WriteLine("esac");
+        writer.Indent--;
+        writer.WriteLine("done");
+        writer.WriteLine("if [[ $escaped == true ]]; then completion_prefix+='\\'; fi");
     }
 
     /// <summary>
-    /// Quotes <c>$completion</c> for insertion as typed text after the word being completed, <c>$cur</c>.
+    /// Quotes <c>$completion</c> for insertion as typed text after the word being completed.
     /// </summary>
     /// <remarks>
     /// <list type="bullet">
@@ -176,7 +217,7 @@ public class BashShellProvider : IShellProvider
     /// <c>patsub_replacement</c> is enabled.
     /// </remarks>
     private const string QuoteCompletionPrompt =
-        """if [[ $cur == \'* && ${cur:1} != *\'* ]]; then completion=${completion//\'/"'\\''"}; elif [[ $cur == \"*([^\"\\]|\\?) ]]; then completion=${completion//\\/"\\\\"}; completion=${completion//\$/"\\\$"}; completion=${completion//\`/"\\\`"}; completion=${completion//\"/"\\\""}; elif [[ ! $completion =~ ^[[:alnum:]_./,:@%+=-]+$ ]]; then printf -v completion '%q' "$completion"; fi""";
+        """if [[ $quote == "'" ]]; then completion=${completion//\'/"'\\''"}; elif [[ $quote == '"' ]]; then completion=${completion//\\/"\\\\"}; completion=${completion//\$/"\\\$"}; completion=${completion//\`/"\\\`"}; completion=${completion//\"/"\\\""}; elif [[ ! $completion =~ ^[[:alnum:]_./,:@%+=-]+$ ]]; then printf -v completion '%q' "$completion"; fi""";
 
     /// <summary>
     /// Adds the candidates that the application's <c>[suggest]</c> directive returns for dynamic completions.
@@ -187,14 +228,15 @@ public class BashShellProvider : IShellProvider
     /// <item><c>[suggest:${COMP_POINT}]</c> passes the cursor position, and <c>${COMP_LINE}</c> passes the whole command line as one argument.</item>
     /// <item>Each output line is one candidate. <c>IFS= read -r</c> keeps spaces and backslashes, and the
     /// <c>while</c> loop adds candidates to <c>COMPREPLY</c> as data, never through word splitting or <c>eval</c>.</item>
-    /// <item>Only non-empty candidates that start with <c>$cur</c> are kept, because bash does not filter <c>COMPREPLY</c> itself.</item>
+    /// <item>Only non-empty candidates that start with the dequoted <c>$completion_prefix</c> are kept,
+    /// because bash does not filter <c>COMPREPLY</c> itself.</item>
     /// <item>Bash inserts <c>COMPREPLY</c> entries as typed text, so each candidate is quoted as one shell word
     /// (see <see cref="QuoteCompletionPrompt"/>).</item>
     /// <item><c>2&gt;/dev/null</c> keeps application errors out of the terminal while the user types.</item>
     /// </list>
     /// </remarks>
     private const string DynamicChoicesPrompt =
-        $$"""while IFS= read -r completion; do [[ -n $completion && $completion == "$cur"* ]] && { {{QuoteCompletionPrompt}}; COMPREPLY+=("$completion"); }; done < <(${COMP_WORDS[0]} "[suggest:${COMP_POINT}]" "${COMP_LINE}" 2>/dev/null)""";
+        $$"""while IFS= read -r completion; do [[ -n $completion && $completion == "$completion_prefix"* ]] && { {{QuoteCompletionPrompt}}; COMPREPLY+=("$completion"); }; done < <(${COMP_WORDS[0]} "[suggest:${COMP_POINT}]" "${COMP_LINE}" 2>/dev/null)""";
 
     /// <summary>
     /// Adds the static words in <c>$opts</c> (subcommands, options, and static argument values) that start with <c>$cur</c>.
