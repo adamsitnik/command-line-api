@@ -383,7 +383,6 @@ namespace System.CommandLine
                 if (context is TextCompletionContext textCompletionContext)
                 {
                     return textCompletionContext.WordIndex >= 0 &&
-                           textCompletionContext.WordToComplete.Length > 0 &&
                            optionResult.Tokens.Any(token => token.Position == textCompletionContext.WordIndex &&
                                                            token.Value == textCompletionContext.WordToComplete);
                 }

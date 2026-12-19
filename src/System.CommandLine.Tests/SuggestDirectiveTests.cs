@@ -118,6 +118,9 @@ namespace System.CommandLine.Tests
         [InlineData("--value \"dynamic s")]
         [InlineData("--value 'dynamic'")]
         [InlineData("--value 'dynamic s'")]
+        [InlineData("--value '")]
+        [InlineData("--value ''")]
+        [InlineData("--value \"\"")]
         [InlineData("--other 'some value' --value dyn")]
         [InlineData("--other \"C:\\some directory\\\" --value dyn")]
         public async Task It_matches_dynamic_completions_at_shell_word_boundaries(string commandLine)
