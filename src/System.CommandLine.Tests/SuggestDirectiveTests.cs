@@ -78,23 +78,56 @@ namespace System.CommandLine.Tests
         }
 
         [Fact]
-        public async Task It_writes_normalized_insertion_text_as_one_record()
+        public async Task It_writes_the_completion_label_as_one_record()
         {
             var option = new Option<string>("--value");
             option.CompletionSources.Add(_ =>
             [
                 new CompletionItem(
-                    label: "display text",
+                    label: "display\r\ntext\twith\rseparators",
                     insertText: "insert\r\ntext\twith\rseparators")
             ]);
             RootCommand rootCommand = new() { option };
             var output = new StringWriter();
+            var originalShell = Environment.GetEnvironmentVariable("DOTNET_SUGGEST_SHELL");
 
-            await rootCommand
-                .Parse("[suggest:8] \"--value\"")
-                .InvokeAsync(new() { Output = output }, CancellationToken.None);
+            try
+            {
+                Environment.SetEnvironmentVariable("DOTNET_SUGGEST_SHELL", null);
+                await rootCommand
+                    .Parse("[suggest:8] \"--value\"")
+                    .InvokeAsync(new() { Output = output }, CancellationToken.None);
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("DOTNET_SUGGEST_SHELL", originalShell);
+            }
 
-            output.ToString().Should().Be($"insert text with separators{NewLine}");
+            output.ToString().Should().Be($"display text with separators{NewLine}");
+        }
+
+        [Fact]
+        public async Task It_writes_insert_text_for_bash_suggestions()
+        {
+            var option = new Option<string>("--value");
+            option.CompletionSources.Add(_ => [new CompletionItem(label: "display", insertText: "insert")]);
+            var rootCommand = new RootCommand { option };
+            var output = new StringWriter();
+            var originalShell = Environment.GetEnvironmentVariable("DOTNET_SUGGEST_SHELL");
+
+            try
+            {
+                Environment.SetEnvironmentVariable("DOTNET_SUGGEST_SHELL", "bash");
+                await rootCommand
+                    .Parse("[suggest:8] \"--value\"")
+                    .InvokeAsync(new() { Output = output }, CancellationToken.None);
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("DOTNET_SUGGEST_SHELL", originalShell);
+            }
+
+            output.ToString().Should().Be($"insert{NewLine}");
         }
 
         [Fact]
@@ -122,7 +155,6 @@ namespace System.CommandLine.Tests
         [InlineData("--value ''")]
         [InlineData("--value \"\"")]
         [InlineData("--other 'some value' --value dyn")]
-        [InlineData("--other \"C:\\some directory\\\" --value dyn")]
         public async Task It_matches_dynamic_completions_at_shell_word_boundaries(string commandLine)
         {
             var option = new Option<string>("--value");
@@ -130,9 +162,44 @@ namespace System.CommandLine.Tests
             var rootCommand = new RootCommand { new Option<string>("--other"), option };
             var output = new StringWriter();
 
-            await rootCommand
-                .Parse([$"[suggest:{commandLine.Length}]", commandLine])
-                .InvokeAsync(new() { Output = output }, CancellationToken.None);
+            var originalShell = Environment.GetEnvironmentVariable("DOTNET_SUGGEST_SHELL");
+            try
+            {
+                Environment.SetEnvironmentVariable("DOTNET_SUGGEST_SHELL", "bash");
+                await rootCommand
+                    .Parse([$"[suggest:{commandLine.Length}]", commandLine])
+                    .InvokeAsync(new() { Output = output }, CancellationToken.None);
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("DOTNET_SUGGEST_SHELL", originalShell);
+            }
+
+            output.ToString().Should().Be($"dynamic space{NewLine}");
+        }
+
+        [Theory]
+        [InlineData("--other O'Brien --value dyn")]
+        [InlineData("--other \"C:\\some directory\\\" --value dyn")]
+        public async Task It_uses_upstream_parsing_for_non_bash_suggestions(string commandLine)
+        {
+            var option = new Option<string>("--value");
+            option.CompletionSources.Add(_ => [new CompletionItem("dynamic space")]);
+            var rootCommand = new RootCommand { new Option<string>("--other"), option };
+            var output = new StringWriter();
+            var originalShell = Environment.GetEnvironmentVariable("DOTNET_SUGGEST_SHELL");
+
+            try
+            {
+                Environment.SetEnvironmentVariable("DOTNET_SUGGEST_SHELL", null);
+                await rootCommand
+                    .Parse([$"[suggest:{commandLine.Length}]", commandLine])
+                    .InvokeAsync(new() { Output = output }, CancellationToken.None);
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("DOTNET_SUGGEST_SHELL", originalShell);
+            }
 
             output.ToString().Should().Be($"dynamic space{NewLine}");
         }
