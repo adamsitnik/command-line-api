@@ -90,11 +90,40 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
     /// <c>[WildcardPattern]::Escape</c> makes wildcard characters in the typed word (<c>*</c>, <c>?</c>, <c>[</c>, and <c>]</c>)
     /// match literally in the <c>-like</c> comparison.
     /// </summary>
+    /// <remarks>
+    /// PowerShell inserts <c>CompletionText</c> as typed text. After filtering, a value that contains whitespace, a quote,
+    /// or a character that PowerShell parses as syntax in argument mode is written as a single-quoted literal, so it is
+    /// inserted as one argument. Other values stay bare words, because the application's <c>[suggest]</c> directive
+    /// receives the raw command line and does not remove PowerShell single quotes.
+    /// </remarks>
     private static void WriteFilterAndSort(IndentedTextWriter writer)
     {
         writer.WriteLine("$escapedWordToComplete = [WildcardPattern]::Escape($wordToComplete)");
-        writer.WriteLine("$completions | Where-Object -FilterScript { $_.CompletionText -like \"$escapedWordToComplete*\" } | Sort-Object -Property ListItemText");
+        writer.WriteLine("$completions | Where-Object -FilterScript { $_.CompletionText -like \"$escapedWordToComplete*\" } | Sort-Object -Property ListItemText | ForEach-Object {");
+        writer.Indent++;
+        writer.WriteLine("$completionText = $_.CompletionText");
+        writer.WriteLine($"if ($_.ResultType -eq [CompletionResultType]::ParameterValue -and $completionText -match {PowerShellQuotingPattern}) {{");
+        writer.Indent++;
+        writer.WriteLine($"$completionText = \"'\" + ($completionText -replace {PowerShellSingleQuotePattern}, '$&$&') + \"'\"");
+        writer.Indent--;
+        writer.WriteLine("}");
+        writer.WriteLine("[CompletionResult]::new($completionText, $_.ListItemText, $_.ResultType, $_.ToolTip)");
+        writer.Indent--;
+        writer.WriteLine("}");
     }
+
+    /// <summary>
+    /// A PowerShell regular expression literal that matches values that are not safe as bare words in argument mode:
+    /// whitespace, quotes (including typographic quotes U+2018 to U+201E), and the characters that start variables,
+    /// subexpressions, script blocks, splatting, array literals, statements, pipelines, redirections, and comments.
+    /// </summary>
+    private const string PowerShellQuotingPattern = """'[\s`$;,(){}@|&<>#''"\u2018-\u201E]'""";
+
+    /// <summary>
+    /// A PowerShell regular expression literal that matches the single-quote characters, which are doubled inside a
+    /// single-quoted string.
+    /// </summary>
+    private const string PowerShellSingleQuotePattern = """'[''\u2018-\u201B]'""";
 
     /// <summary>
     /// Writes one <c>[CompletionResult]::new(completionText, listItemText, resultType, toolTip)</c> entry.

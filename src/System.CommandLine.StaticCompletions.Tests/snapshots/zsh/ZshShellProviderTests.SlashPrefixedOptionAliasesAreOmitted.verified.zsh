@@ -17,7 +17,7 @@ _my-app() {
     _arguments "${_arguments_options[@]}" : \
         '--verbose[]' \
         && ret=0
-    local original_args="my-app ${line[@]}" 
+        local original_args="my-app ${line[@]}"
 }
 
 (( $+functions[_my-app_commands] )) ||

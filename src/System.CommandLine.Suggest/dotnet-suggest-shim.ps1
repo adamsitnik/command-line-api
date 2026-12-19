@@ -9,9 +9,13 @@ if (Get-Command "dotnet-suggest" -errorAction SilentlyContinue)
         $fullpath = (Get-Command $commandAst.CommandElements[0]).Source
 
         $arguments = $commandAst.Extent.ToString().Replace('"', '\"')
-        # Quote the inserted value, including typographic quotes PowerShell treats as delimiters.
+        # Quote values that are not safe as bare words, including typographic quotes PowerShell treats as delimiters.
+        # Other values stay bare because the application receives the raw command line on the next completion.
         dotnet-suggest get -e $fullpath --position $cursorPosition -- "$arguments" | ForEach-Object {
-            $completionText = "'" + ($_ -replace '[\u0027\u2018\u2019\u201A\u201B]', '$&$&') + "'"
+            $completionText = $_
+            if ($completionText -match '[\s`$;,(){}@|&<>#''"\u2018-\u201E]') {
+                $completionText = "'" + ($completionText -replace '[''\u2018-\u201B]', '$&$&') + "'"
+            }
             [System.Management.Automation.CompletionResult]::new($completionText, $_, 'ParameterValue', $_)
         }
     }    

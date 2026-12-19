@@ -14,10 +14,10 @@ public class FishShellExecutionTests(FishTool fish) : ShellExecutionTestBase, IC
         var generatedScript = new FishShellProvider().GenerateCompletions(CreateCommand(fixture.SideEffectPath));
         var script = $$"""
             {{generatedScript}}
-            complete -C 'completion-test-command ' |
-                while read -l candidate
-                    printf '%s\x1e' "$candidate"
-                end
+            # complete -C prints each candidate, then a tab and its description when there is one
+            for candidate in (complete -C 'completion-test-command ' | string split -m 1 -f 1 \t)
+                printf '%s\x1e' "$candidate"
+            end
             """;
 
         var result = await RunShell(fish.Path, ["--no-config", "-c", script], fixture.DirectoryPath);

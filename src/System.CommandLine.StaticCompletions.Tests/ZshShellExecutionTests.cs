@@ -17,9 +17,42 @@ public class ZshShellExecutionTests(ZshTool zsh, ExpectTool expect)
         {
             new Argument<string>("dynamic") { IsDynamic = true }
         };
-        var generatedScript = new ZshShellProvider().GenerateCompletions(command);
+
+        var (candidates, originalArgs) = await Complete(fixture, new ZshShellProvider().GenerateCompletions(command));
+
+        candidates.Should().BeEquivalentTo(
+            ExpectedDynamicCandidates(fixture.SideEffectPath),
+            options => options.WithStrictOrdering());
+        originalArgs.Should().StartWith("completion-test-command");
+        File.Exists(fixture.SideEffectPath).Should().BeFalse();
+    }
+
+    [ZshExpectFact]
+    public async Task Preserves_static_candidates_without_evaluation()
+    {
+        using var fixture = new CompletionExecutable();
+        string[] values = [$"$(touch {fixture.SideEffectPath})", "key:value", @"back\slash", @"trailing\"];
+        var argument = new Argument<string>("static");
+        argument.CompletionSources.Add(_ => values.Select(value =>
+            new CompletionItem(label: value, documentation: "description ' \" $ ` \\ \n second line")));
+        var command = new Command("completion-test-command") { argument };
+
+        var (candidates, _) = await Complete(fixture, new ZshShellProvider().GenerateCompletions(command));
+
+        candidates.Should().BeEquivalentTo(values);
+        File.Exists(fixture.SideEffectPath).Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Sources <paramref name="generatedScript"/> in an interactive zsh, presses Tab after the command name, and returns
+    /// the values that the completion system passes to <c>compadd</c> after its <c>-</c> or <c>--</c> separator,
+    /// together with <c>$original_args</c> at that point.
+    /// </summary>
+    private async Task<(string[] Candidates, string OriginalArgs)> Complete(CompletionExecutable fixture, string generatedScript)
+    {
         var generatedScriptPath = fixture.WriteFile("completion.zsh", generatedScript);
         var capturedCompletionsPath = Path.Combine(fixture.DirectoryPath, "zsh-completions");
+        var capturedArgsPath = Path.Combine(fixture.DirectoryPath, "zsh-original-args");
         var script = $$$"""
             set timeout 10
             spawn -noecho {{{zsh.Path}}} -f
@@ -33,7 +66,7 @@ public class ZshShellExecutionTests(ZshTool zsh, ExpectTool expect)
             send -- {source {{{generatedScriptPath}}}}
             send "\r"
             expect "\035"
-            send -- {_describe() { printf '%s\x1e' "${(@)argv[2,-1]}" > {{{capturedCompletionsPath}}}; }}
+            send -- {compadd() { local i; for (( i = 1; i <= $#; i++ )); do if [[ ${argv[i]} == (-|--) ]]; then print -rn -- "$original_args" > {{{capturedArgsPath}}}; printf '%s\x1e' "${(@)argv[i+1,-1]}" > {{{capturedCompletionsPath}}}; return 0; fi; done; return 1; }}
             send "\r"
             expect "\035"
             send -- {completion-test-command }
@@ -54,47 +87,6 @@ public class ZshShellExecutionTests(ZshTool zsh, ExpectTool expect)
 
         result.ExitCode.Should().Be(0, result.StandardError);
         File.Exists(capturedCompletionsPath).Should().BeTrue(result.StandardOutput);
-        ParseRecords(File.ReadAllText(capturedCompletionsPath)).Should().BeEquivalentTo(
-            ExpectedDynamicCandidates(fixture.SideEffectPath),
-            options => options.WithStrictOrdering());
-        File.Exists(fixture.SideEffectPath).Should().BeFalse();
-    }
-
-    [ZshFact]
-    public async Task Preserves_static_candidates_without_evaluation()
-    {
-        using var fixture = new CompletionExecutable();
-        var argument = new Argument<string>("static");
-        argument.CompletionSources.Add(_ =>
-        [
-            new CompletionItem(
-                label: $"$(touch {fixture.SideEffectPath})",
-                documentation: "description ' \" $ ` \\ \n second line")
-        ]);
-        var command = new Command("completion-test-command") { argument };
-        var generatedScript = new ZshShellProvider().GenerateCompletions(command);
-        var script = $$"""
-            autoload -Uz compinit
-            compinit -D
-            {{generatedScript}}
-            compadd() {
-                for candidate in "$@"; do
-                    case "$candidate" in
-                        *'$('*)
-                            printf '%s\x1e' "$candidate"
-                            ;;
-                    esac
-                done
-            }
-            words=(completion-test-command "")
-            CURRENT=2
-            _completion_test_command
-            """;
-
-        var result = await RunShell(zsh.Path, ["-f", "-c", script], fixture.DirectoryPath);
-
-        result.ExitCode.Should().Be(0, result.StandardError);
-        ParseRecords(result.StandardOutput).Should().Contain($"$(touch {fixture.SideEffectPath})");
-        File.Exists(fixture.SideEffectPath).Should().BeFalse();
+        return (ParseRecords(File.ReadAllText(capturedCompletionsPath)), File.ReadAllText(capturedArgsPath));
     }
 }

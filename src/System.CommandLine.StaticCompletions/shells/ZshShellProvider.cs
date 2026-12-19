@@ -42,10 +42,6 @@ public class ZshShellProvider : IShellProvider
         GenerateOptionsAndArgumentsForCommand(binaryName, pathToCurrentCommand, command, writer);
         writer.Indent--;
 
-        // tiny hack here - for dynamic completions we need to know what the entire command line is,
-        // so we stash it in a variable and then use it in the dynamic completion handlers
-        writer.WriteLine($$"""local original_args="{{binaryName}} ${line[@]}" """);
-
         writer.Indent--;
         writer.Indent++;
         GenerateSubcommandList(binaryName, pathToCurrentCommand, command, writer);
@@ -220,6 +216,13 @@ fi
         // ret=0 tells the completion system that candidates were added
         writer.WriteLine("&& ret=0");
 
+        if (commandPathForThisCommand.Length == 1)
+        {
+            // dynamic completion handlers need the entire command line. _arguments has just filled $line, so
+            // capture it before the first case $state block (here or in a nested subcommand) reads it
+            writer.WriteLine($"local original_args=\"{binaryName} ${{line[@]}}\"");
+        }
+
         if (shouldWriteDynamicCompleter)
         {
             writer.WriteLine("case $state in");
@@ -265,7 +268,7 @@ fi
                 writer.Write(": ");
             }
         }
-        else if (staticCompletions.Any(c => c.InsertText is not null || c.Detail is not null || c.Documentation is not null))
+        else if (staticCompletions.Any(c => c.Detail is not null || c.Documentation is not null || c.InsertText != c.Label))
         {
             // since any item had 'help', we use the help form of value completions.
             // note the double parens - this ensures that the descriptions are parsed and not treated as part of the value
@@ -275,7 +278,7 @@ fi
             {
                 var completion = staticCompletions[index];
                 writer.WriteTemplate<ZshHelpEscaper>(
-                    $"{Encode<DoublySingleQuotedEscaper>(completion.InsertText ?? completion.Label)}\\:\"{completion.Documentation ?? completion.Detail ?? completion.Label}\" ");
+                    $"{Encode<ZshDescribedValueEscaper>(completion.InsertText ?? completion.Label)}\\:\"{completion.Documentation ?? completion.Detail ?? completion.Label}\" ");
             }
             writer.Write("))");
         }
@@ -356,8 +359,9 @@ fi
     /// <remarks>
     /// The binary receives <c>[suggest:N]</c>, where N is the length of <c>$original_args</c> (the cursor is at
     /// the end of the line), and the command line as one argument. <c>${(f)result}</c> splits the output into one
-    /// candidate per line, and <c>_describe</c> offers them. Candidates are only stored in an array and passed as
-    /// data, never evaluated. <c>2&gt;/dev/null</c> keeps application errors out of the terminal.
+    /// candidate per line, and <c>compadd --</c> offers them as literal values that zsh quotes when it inserts them.
+    /// Candidates are only stored in an array and passed as data, never evaluated or parsed as <c>_describe</c>
+    /// specs. <c>2&gt;/dev/null</c> keeps application errors out of the terminal.
     /// </remarks>
     private static void GenerateDynamicCompleter(string binaryName, IndentedTextWriter writer)
     {
@@ -370,7 +374,7 @@ fi
         writer.WriteLine("""completions+=("$line")""");
         writer.Indent--;
         writer.WriteLine("done");
-        writer.WriteLine("_describe 'completions' $completions && ret=0");
+        writer.WriteLine("""compadd -- "${completions[@]}" && ret=0""");
         writer.Indent--;
         writer.WriteLine(";;");
     }
@@ -445,6 +449,38 @@ fi
 
             writer.Write('\\');
             writer.Write(character);
+        }
+    }
+
+    /// <summary>
+    /// Encodes the value of a <c>value\:"description"</c> entry in a <c>:((...))</c> action.
+    /// </summary>
+    /// <remarks>
+    /// The value is quoted like <see cref="DoublySingleQuotedEscaper"/>. <c>_describe</c> then reads up to the first
+    /// unescaped colon as the value and removes backslash escapes, so a backslash is written as <c>\\</c> and a colon
+    /// as <c>\:</c>. <c>_arguments</c> removes one backslash before each colon in the action before that, so a colon
+    /// is written as <c>\\:</c>.
+    /// </remarks>
+    private readonly struct ZshDescribedValueEscaper : IShellEscaper
+    {
+        public static string Quote => DoublySingleQuotedEscaper.Quote;
+
+        public static string SpecialCharacters => "'\\:";
+
+        public static void WriteEscaped(TextWriter writer, char character)
+        {
+            switch (character)
+            {
+                case '\'':
+                    DoublySingleQuotedEscaper.WriteEscaped(writer, character);
+                    break;
+                case '\\':
+                    writer.Write("\\\\");
+                    break;
+                default:
+                    writer.Write("\\\\:");
+                    break;
+            }
         }
     }
 

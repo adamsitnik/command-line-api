@@ -6,6 +6,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
@@ -97,6 +98,7 @@ namespace System.CommandLine.Suggest.Tests
         {
             var shim = await GetShim("powershell");
             var script = $$"""
+                [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
                 function dotnet-suggest {
                     if ($args[0] -eq 'list') { 'echo' }
                     else { 'plain space'; 'plain''quote'; 'value:description'; '$([Console]::Error.Write(''EXECUTED''))'; '-leading'; "smart$([char]0x2019)quote" }
@@ -113,10 +115,15 @@ namespace System.CommandLine.Suggest.Tests
                         $parsed = [System.Management.Automation.Language.Parser]::ParseInput(
                             $candidateLine, [ref]$tokens, [ref]$errors)
                         $command = $parsed.Find({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true)
-                        if ($errors.Count -ne 0 -or $command.CommandElements.Count -ne 2 -or
-                            $command.CommandElements[1] -isnot [System.Management.Automation.Language.StringConstantExpressionAst] -or
-                            $command.CommandElements[1].Value -cne $match.ListItemText) {
+                        $element = $command.CommandElements[1]
+                        $value = if ($element -is [System.Management.Automation.Language.CommandParameterAst]) { $element.Extent.Text }
+                            elseif ($element -is [System.Management.Automation.Language.StringConstantExpressionAst]) { $element.Value }
+                        if ($errors.Count -ne 0 -or $command.CommandElements.Count -ne 2 -or $value -cne $match.ListItemText) {
                             throw 'Completion text did not parse as one literal argument.'
+                        }
+                        # the next completion sends the raw command line to the application, which does not remove single quotes
+                        if ($match.ListItemText -cin @('value:description', '-leading') -and $match.CompletionText -cne $match.ListItemText) {
+                            throw 'A bare word was quoted.'
                         }
                         if ($inputText -eq 'echo ') {
                             [Console]::Out.Write($match.ListItemText)
@@ -151,6 +158,7 @@ namespace System.CommandLine.Suggest.Tests
                     throw new InvalidOperationException($"The '{executable}' executable is not installed."),
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
                 UseShellExecute = false
             };
             foreach (var argument in arguments)

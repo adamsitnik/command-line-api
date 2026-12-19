@@ -18,6 +18,7 @@ _my-app() {
         '--static=[]: :->suggest' \
         ':--dynamic:->suggest' \
         && ret=0
+        local original_args="my-app ${line[@]}"
         case $state in
             (suggest)
                 local completions=()
@@ -25,10 +26,9 @@ _my-app() {
                 for line in ${(f)result}; do
                     completions+=("$line")
                 done
-                _describe 'completions' $completions && ret=0
+                compadd -- "${completions[@]}" && ret=0
             ;;
         esac
-    local original_args="my-app ${line[@]}" 
 }
 
 (( $+functions[_my-app_commands] )) ||

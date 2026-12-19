@@ -160,6 +160,8 @@ Unchanged members are omitted, and unchanged containing types are shown as conte
 +        private static void WriteCompletionResult(IndentedTextWriter writer, string name, string value, string type, string? helpText);
 +        private static void WriteOptionNameCompletions(IndentedTextWriter writer, Option o);
 +        private static void WriteArgumentCompletions(IndentedTextWriter writer, Argument argument);
++        private const string PowerShellQuotingPattern = ...;
++        private const string PowerShellSingleQuotePattern = ...;
 +
 +        private readonly struct PowerShellSingleQuotedEscaper : IShellEscaper
 +        {
@@ -186,6 +188,13 @@ Unchanged members are omitted, and unchanged containing types are shown as conte
 +        private static bool IsZshOptionName(string name);
 +
 +        private readonly struct ZshHelpEscaper : IShellEscaper
++        {
++            public static string Quote { get; }
++            public static string SpecialCharacters { get; }
++            public static void WriteEscaped(TextWriter writer, char character);
++        }
++
++        private readonly struct ZshDescribedValueEscaper : IShellEscaper
 +        {
 +            public static string Quote { get; }
 +            public static string SpecialCharacters { get; }
@@ -316,12 +325,14 @@ The Bash provider must:
 4. Join the quoted words with spaces.
 5. Quote the complete word-list representation for the generated assignment.
 6. Read `compgen` output line by line into `COMPREPLY`.
+7. Quote each `COMPREPLY` entry with `printf %q`, because Bash inserts the entry as typed text.
 
 The provider must not use unquoted command substitution to construct `COMPREPLY`.
 That operation splits candidates that contain spaces.
 
 Dynamic completion output must use an equivalent record-preserving path.
 It must not become unquoted input to a second shell evaluation.
+It skips empty records and quotes each kept candidate with `printf %q`.
 
 ### Zsh
 
@@ -336,8 +347,16 @@ The Zsh provider must:
 4. Escape an apostrophe at each applicable single-quoted boundary.
 5. Encode descriptions separately for their nested double-quoted context.
 6. Escape description backslashes before quotes and other description metacharacters.
+7. Use the plain `:(value ...)` form when no value has a description or a label that differs from its insertion text.
+8. In the described `:((value\:"description" ...))` form, escape a value backslash as `\\` and a value colon as `\\:`.
+   `_arguments` removes one backslash before each colon in the action, and `_describe` then reads `\\` and `\:` as a
+   literal backslash and colon.
 
 This design keeps pipes, control operators, globs, tildes, variables, and substitutions literal.
+
+Dynamic completion output is passed to `compadd --` as an array of literal values.
+It is not passed to `_describe`, which would parse colons in the values.
+The generated script assigns `original_args` after the root `_arguments` call and before any `case $state` block reads it.
 
 ### Fish
 
@@ -366,8 +385,14 @@ The PowerShell provider must:
    Localized descriptions often contain these characters.
 4. Normalize tooltip line endings.
 5. Escape `$wordToComplete` with `WildcardPattern.Escape` before using `-like`.
+6. After filtering, single-quote a `ParameterValue` completion text that contains whitespace, a quote, or a character
+   that PowerShell parses as syntax in argument mode, and double each single-quote character in it.
+   Leave other completion text as bare words.
+   The application's `[suggest]` directive receives the raw command line on the next completion and does not remove
+   PowerShell single quotes.
 
-The final rule makes typed `*`, `?`, and `[` characters literal prefix text.
+Rule 5 makes typed `*`, `?`, and `[` characters literal prefix text.
+The `dotnet-suggest` PowerShell shim applies rule 6 to the values it receives.
 
 ### Nushell
 

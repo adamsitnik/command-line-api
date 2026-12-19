@@ -21,7 +21,16 @@ public class PowerShellShellExecutionTests(PowerShellTool powershell)
                 {{cursorPosition}},
                 $null)
             foreach ($match in $completion.CompletionMatches) {
-                [Console]::Out.Write($match.CompletionText)
+                $tokens = $null
+                $errors = $null
+                $parsed = [System.Management.Automation.Language.Parser]::ParseInput(
+                    'completion-test-command ' + $match.CompletionText, [ref]$tokens, [ref]$errors)
+                $command = $parsed.Find({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true)
+                if ($errors.Count -ne 0 -or $command.CommandElements.Count -ne 2 -or
+                    $command.CommandElements[1] -isnot [System.Management.Automation.Language.StringConstantExpressionAst]) {
+                    throw "Completion text $($match.CompletionText) did not parse as one literal argument."
+                }
+                [Console]::Out.Write($command.CommandElements[1].Value)
                 [Console]::Out.Write([char]0x1e)
             }
             $literalPrefixMatches = [System.Management.Automation.CommandCompletion]::CompleteInput(

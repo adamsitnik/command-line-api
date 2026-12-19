@@ -21,7 +21,12 @@ public class BashShellExecutionTests(BashTool bash) : ShellExecutionTestBase, IC
             COMP_LINE='completion-test-command '
             COMP_POINT=${#COMP_LINE}
             _completion_test_command
-            printf '%s\x1e' "${COMPREPLY[@]}"
+            # bash inserts each reply as typed text, so it must parse as exactly one shell word
+            for reply in "${COMPREPLY[@]}"; do
+                eval "inserted=($reply)"
+                (( ${#inserted[@]} == 1 )) || exit 3
+                printf '%s\x1e' "${inserted[0]}"
+            done
             """.Replace("\r\n", "\n");
 
         var result = await RunShell(bash.Path, ["--noprofile", "--norc", "-c", script], fixture.DirectoryPath);
@@ -53,7 +58,12 @@ public class BashShellExecutionTests(BashTool bash) : ShellExecutionTestBase, IC
             COMP_LINE='completion-test-command --option '
             COMP_POINT=${#COMP_LINE}
             _completion_test_command
-            printf '%s\x1e' "${COMPREPLY[@]}"
+            # bash inserts each reply as typed text, so it must parse as exactly one shell word
+            for reply in "${COMPREPLY[@]}"; do
+                eval "inserted=($reply)"
+                (( ${#inserted[@]} == 1 )) || exit 3
+                printf '%s\x1e' "${inserted[0]}"
+            done
             """.Replace("\r\n", "\n");
 
         var result = await RunShell(bash.Path, ["--noprofile", "--norc", "-c", script], fixture.DirectoryPath);
