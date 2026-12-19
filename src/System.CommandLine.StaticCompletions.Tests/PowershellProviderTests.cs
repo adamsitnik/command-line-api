@@ -57,7 +57,7 @@ public class PowershellProviderTests(ITestOutputHelper log)
     {
         var script = provider.GenerateCompletions(new("mycommand"));
 
-        script.Should().Contain("$escapedWordToComplete = [WildcardPattern]::Escape($wordToComplete)");
-        script.Should().Contain("$_.CompletionText -like \"$escapedWordToComplete*\"");
+        script.Should().Contain("$escapedWordToComplete = [WildcardPattern]::Escape($wordToCompleteForMatching)");
+        script.Should().Contain("$_.ListItemText -like \"$escapedWordToComplete*\"");
     }
 }

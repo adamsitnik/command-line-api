@@ -86,19 +86,33 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
     }
 
     /// <summary>
-    /// Returns the completions that start with the word being completed, sorted by their display text.
-    /// <c>[WildcardPattern]::Escape</c> makes wildcard characters in the typed word (<c>*</c>, <c>?</c>, <c>[</c>, and <c>]</c>)
-    /// match literally in the <c>-like</c> comparison.
+    /// Returns the completions whose display text starts with the word being completed, sorted by their display text.
     /// </summary>
     /// <remarks>
+    /// The PowerShell parser includes quote delimiters in <c>$wordToComplete</c>; remove them before matching.
+    /// <c>[WildcardPattern]::Escape</c> makes wildcard characters in the typed word (<c>*</c>, <c>?</c>, <c>[</c>, and <c>]</c>)
+    /// match literally in the <c>-like</c> comparison.
     /// PowerShell inserts <c>CompletionText</c> as typed text. After filtering, a value that contains whitespace, a quote,
     /// or a character that PowerShell parses as syntax in argument mode is written as a single-quoted literal, so it is
     /// inserted as one argument. Other values stay bare words.
     /// </remarks>
     private static void WriteFilterAndSort(IndentedTextWriter writer)
     {
-        writer.WriteLine("$escapedWordToComplete = [WildcardPattern]::Escape($wordToComplete)");
-        writer.WriteLine("$completions | Where-Object -FilterScript { $_.CompletionText -like \"$escapedWordToComplete*\" } | Sort-Object -Property ListItemText | ForEach-Object {");
+        writer.WriteLine("$wordToCompleteForMatching = $wordToComplete");
+        writer.WriteLine("""if ($wordToCompleteForMatching.StartsWith("'")) {""");
+        writer.Indent++;
+        writer.WriteLine("$wordToCompleteForMatching = $wordToCompleteForMatching.Substring(1)");
+        writer.WriteLine("""if ($wordToCompleteForMatching.EndsWith("'")) { $wordToCompleteForMatching = $wordToCompleteForMatching.Substring(0, $wordToCompleteForMatching.Length - 1) }""");
+        writer.WriteLine("""$wordToCompleteForMatching = $wordToCompleteForMatching.Replace("''", "'")""");
+        writer.Indent--;
+        writer.WriteLine("""} elseif ($wordToCompleteForMatching.StartsWith('"')) {""");
+        writer.Indent++;
+        writer.WriteLine("$wordToCompleteForMatching = $wordToCompleteForMatching.Substring(1)");
+        writer.WriteLine("""if ($wordToCompleteForMatching.EndsWith('"')) { $wordToCompleteForMatching = $wordToCompleteForMatching.Substring(0, $wordToCompleteForMatching.Length - 1) }""");
+        writer.Indent--;
+        writer.WriteLine("}");
+        writer.WriteLine("$escapedWordToComplete = [WildcardPattern]::Escape($wordToCompleteForMatching)");
+        writer.WriteLine("$completions | Where-Object -FilterScript { $_.ListItemText -like \"$escapedWordToComplete*\" } | Sort-Object -Property ListItemText | ForEach-Object {");
         writer.Indent++;
         writer.WriteLine("$completionText = $_.CompletionText");
         writer.WriteLine($"if ($_.ResultType -eq [CompletionResultType]::ParameterValue -and ($completionText -match {PowerShellQuotingPattern} -or ([Environment]::OSVersion.Platform -eq [PlatformID]::Unix -and $completionText -match '[*?\\[]'))) {{");

@@ -404,7 +404,8 @@ The PowerShell provider must:
    PowerShell also treats the typographic quotes U+2018, U+2019, U+201A, and U+201B as single quotes.
    Localized descriptions often contain these characters.
 4. Normalize tooltip line endings.
-5. Escape `$wordToComplete` with `WildcardPattern.Escape` before using `-like`.
+5. Remove quote delimiters from `$wordToComplete` and escape it with `WildcardPattern.Escape` before using `-like`
+   to filter completions by their display text (`ListItemText`), which can differ from the inserted text.
 6. After filtering, single-quote a `ParameterValue` completion text that contains whitespace, a quote, or a character
    that PowerShell parses as syntax in argument mode, and double each single-quote character in it.
    Also quote text that starts with `~` or `]`, the stop-parsing token `--%`, and text that starts with `-` and ends

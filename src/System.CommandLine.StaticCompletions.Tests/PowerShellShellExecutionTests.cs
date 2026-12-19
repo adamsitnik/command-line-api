@@ -53,6 +53,48 @@ public class PowerShellShellExecutionTests(PowerShellTool powershell)
         candidates.Should().BeEquivalentTo(values);
     }
 
+    [PowerShellFact]
+    public async Task Matches_quoted_prefixes_against_completion_labels()
+    {
+        using var fixture = new CompletionExecutable();
+        var argument = new Argument<string>("value");
+        argument.CompletionSources.Add(_ =>
+        [
+            new CompletionItem(label: "value with spaces", insertText: "insert value"),
+            new CompletionItem(label: "display value", insertText: "insert display")
+        ]);
+        var generatedScript = new PowerShellShellProvider().GenerateCompletions(
+            new Command("completion-test-command") { argument });
+        var script = $$"""
+            {{generatedScript}}
+            $cases = @(
+                @{ Line = "completion-test-command 'val"; Expected = "value with spaces" }
+                @{ Line = 'completion-test-command "val'; Expected = "value with spaces" }
+                @{ Line = 'completion-test-command disp'; Expected = "display value" }
+            )
+            foreach ($case in $cases) {
+                $completion = [System.Management.Automation.CommandCompletion]::CompleteInput(
+                    $case.Line,
+                    $case.Line.Length,
+                    $null)
+                $matches = @($completion.CompletionMatches | Where-Object { $_.ListItemText -eq $case.Expected })
+                if ($matches.Count -ne 1) {
+                    throw "Expected one match for $($case.Line), found $($matches.Count)."
+                }
+                [Console]::Out.Write($matches[0].ListItemText)
+                [Console]::Out.Write([char]0x1e)
+            }
+            """;
+
+        var result = await RunShell(
+            powershell.Path,
+            ["-NoProfile", "-NonInteractive", "-Command", script],
+            fixture.DirectoryPath);
+
+        result.ExitCode.Should().Be(0, result.StandardError);
+        ParseRecords(result.StandardOutput).Should().Equal("value with spaces", "value with spaces", "display value");
+    }
+
     /// <summary>
     /// Completes <c>completion-test-command </c> with the generated script, checks that each completion text parses as
     /// one literal argument, and returns the argument values. <paramref name="additionalScript"/> runs afterwards.
